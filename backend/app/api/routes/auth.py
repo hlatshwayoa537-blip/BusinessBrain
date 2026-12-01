@@ -142,9 +142,7 @@ def get_business_profile(current_user: User = Depends(get_current_user), db: Ses
 
 @router.patch("/business/profile", response_model=BusinessResponse)
 def update_business_profile(payload: BusinessProfileUpdate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> BusinessResponse:
-    membership = db.scalar(select(Membership).where(Membership.user_id == current_user.id).order_by(Membership.created_at))
-    if not membership:
-        raise HTTPException(status_code=404, detail="Business workspace not found.")
+    membership = get_business_membership(current_user, db)
     if membership.role not in {"owner", "admin"}:
         raise HTTPException(status_code=403, detail="Only business owners or administrators can edit this profile.")
     business = db.get(Business, membership.business_id)
