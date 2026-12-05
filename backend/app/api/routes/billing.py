@@ -144,7 +144,8 @@ def billing_overview(user: User = Depends(get_current_user), db: Session = Depen
     unit_price = REFERRAL_PRICE if discount_eligible else STANDARD_PRICE
     subscription = db.scalar(select(BusinessSubscription).where(BusinessSubscription.business_id == business_id))
     price_out_of_sync = bool(
-        subscription.status == "active"
+        subscription is not None
+        and subscription.status == "active"
         and subscription.provider_subscription_reference
         and (
             active_count != subscription.active_pos_count
