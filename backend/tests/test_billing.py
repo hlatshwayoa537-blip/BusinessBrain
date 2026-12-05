@@ -105,6 +105,16 @@ def test_billing_discovers_pos_terminals_from_ingested_till_transactions(client)
         )
         assert response.status_code == 201
 
+    # GET must remain read-only: discovered tills are not registered as a side effect.
+    overview = client.get("/api/v1/billing/me", headers=headers)
+    assert overview.status_code == 200
+    assert overview.json()["active_pos_terminals"] == 0
+    assert overview.json()["terminals"] == []
+
+    discovery = client.post("/api/v1/billing/terminals/discover", headers=headers)
+    assert discovery.status_code == 200
+    assert discovery.json()["created"] == 3
+
     overview = client.get("/api/v1/billing/me", headers=headers)
     assert overview.status_code == 200
     body = overview.json()
@@ -138,6 +148,11 @@ def test_billing_discovers_terminals_from_csv_imported_pos_data(client):
     assert imported.json()["imported"] == 1
     overview = client.get("/api/v1/billing/me", headers=headers)
     assert overview.status_code == 200
+    assert overview.json()["active_pos_terminals"] == 0
+    discovery = client.post("/api/v1/billing/terminals/discover", headers=headers)
+    assert discovery.status_code == 200
+    assert discovery.json()["created"] == 1
+    overview = client.get("/api/v1/billing/me", headers=headers)
     assert overview.json()["active_pos_terminals"] == 1
     assert overview.json()["terminals"][0]["source"] == "connected_pos_feed"
 
@@ -161,7 +176,10 @@ def test_discovery_does_not_reactivate_a_manually_deactivated_terminal(client):
     assert ingested.status_code == 201
 
     first = client.get("/api/v1/billing/me", headers=headers).json()
-    discovered = next(row for row in first["terminals"] if row["source"] == "connected_pos_feed")
+    assert first["active_pos_terminals"] == 0
+    discovery = client.post("/api/v1/billing/terminals/discover", headers=headers)
+    assert discovery.status_code == 200
+    discovered = next(row for row in discovery.json()["terminals"] if row["source"] == "connected_pos_feed")
     disabled = client.patch(
         f"/api/v1/billing/terminals/{discovered['id']}",
         headers=headers,
