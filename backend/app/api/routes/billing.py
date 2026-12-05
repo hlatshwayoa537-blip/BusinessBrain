@@ -109,10 +109,27 @@ def sync_discovered_terminals(db: Session, business_id: str) -> int:
     return created
 
 
+@router.post("/terminals/discover")
+def discover_pos_terminals(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Explicitly sync terminal records from POS transactions; never run this during a GET."""
+    _, business_id = current_business(user, db)
+    created = sync_discovered_terminals(db, business_id)
+    db.commit()
+    terminals = db.scalars(
+        select(BusinessPOSTerminal)
+        .where(BusinessPOSTerminal.business_id == business_id)
+        .order_by(BusinessPOSTerminal.created_at.desc())
+    ).all()
+    return {
+        "created": created,
+        "total": len(terminals),
+        "terminals": [terminal_payload(row) for row in terminals],
+    }
+
+
 @router.get("/me")
 def billing_overview(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     _, business_id = current_business(user, db)
-    sync_discovered_terminals(db, business_id)
     terminals = db.scalars(
         select(BusinessPOSTerminal).where(BusinessPOSTerminal.business_id == business_id).order_by(BusinessPOSTerminal.created_at.desc())
     ).all()
@@ -126,13 +143,6 @@ def billing_overview(user: User = Depends(get_current_user), db: Session = Depen
     discount_eligible = paid_referrals >= 5
     unit_price = REFERRAL_PRICE if discount_eligible else STANDARD_PRICE
     subscription = db.scalar(select(BusinessSubscription).where(BusinessSubscription.business_id == business_id))
-    if not subscription:
-        subscription = BusinessSubscription(business_id=business_id)
-        db.add(subscription)
-    subscription.unit_price = STANDARD_PRICE
-    subscription.discounted_unit_price = REFERRAL_PRICE
-    db.commit()
-    db.refresh(subscription)
     price_out_of_sync = bool(
         subscription.status == "active"
         and subscription.provider_subscription_reference
@@ -161,6 +171,7 @@ def billing_overview(user: User = Depends(get_current_user), db: Session = Depen
         ),
         "cancel_available": bool(
             settings.payfast_merchant_id and settings.payfast_passphrase
+            and subscription is not None
             and subscription.status == "active" and subscription.provider_subscription_reference
         ),
         "terminals": [terminal_payload(row) for row in terminals],
