@@ -53,19 +53,21 @@ This checklist defines the evidence required before VEXION can be called a relea
 - [x] New customer payment journeys no longer expose PayFast checkout, recurring updates, cancellation or ITN routes; historical PayFast records and tables are retained.
 - [x] EFT backend invoice, bank-instruction, proof-upload, proof-completion, operator review and settlement endpoints are implemented on the development branch.
 - [x] Proof upload is quarantined, content-validated and malware-scanned before it becomes reviewable; upload alone never activates service.
-- [x] Platform billing-operator email allowlist is separate from business membership roles and fails closed when unset.
+- [x] Platform billing-operator user-ID allowlist is separate from business membership roles and fails closed when unset.
 - [ ] Configure `BILLING_ADMIN_USER_IDS` and bank instructions in Render private environment variables and validate them in a non-production environment.
 - [ ] Wire and test the actual customer/admin UI against the EFT endpoints.
-- [ ] Historical PayFast payment and charge records remain preserved for audit.
-- [ ] Subscription invoices are calculated per active POS terminal using the approved ZAR prices: R800 standard and R500 only after five payment-verified referrals.
-- [ ] Invoice references are unique and linked to the correct business, invoice, amount, and billing period.
-- [ ] Bank instructions are served only to authenticated customers with an unpaid invoice.
-- [ ] Proof of payment is private, tenant-scoped, type/size validated, malware-scanned, and never treated as proof of cleared funds.
-- [ ] Only a separately authorised NexusAI platform billing operator can review and approve/reject a submission.
-- [ ] A business owner or administrator cannot approve their own payment.
-- [ ] Approval requires matching a cleared bank deposit; approval is idempotent and protected against duplicate settlement.
-- [ ] Subscription activation/renewal happens only after verified settlement, never on proof upload.
-- [ ] Every issue, upload, review, rejection, settlement, and activation is auditable.
+- [x] Historical PayFast payment and charge records remain preserved for audit.
+- [x] Subscription invoices are calculated per active POS terminal using the approved ZAR prices: R800 standard and R500 only after five payment-verified referrals.
+- [x] Invoice references are unique and linked to the correct business, amount, and billing period.
+- [x] Bank instructions are served only to authenticated customers with an unpaid invoice.
+- [x] Proof upload uses private quarantine, tenant-scoped records, file type/size validation and malware scanning; proof is never treated as proof of cleared funds.
+- [ ] Validate private object storage and malware scanning with the configured non-production services.
+- [x] Only a separately authorised NexusAI platform billing operator can review and approve/reject a submission.
+- [x] A business owner or administrator cannot approve their own payment.
+- [x] Approval requires an exact cleared bank deposit amount and a unique bank-deposit reference; repeat approval is rejected.
+- [x] Initial subscription activation happens only after verified settlement, never on proof upload.
+- [ ] Validate recurring monthly invoice issuance, overdue handling, renewal and suspension policy.
+- [x] Invoice issue, proof upload, proof rejection, settlement verification and subscription activation write billing audit events.
 - [ ] Underpayment, overpayment, duplicate reference, reversed payment, late payment, and disputed payment paths are defined and tested.
 - [ ] Customer billing history and admin review queues are tenant-safe and permission-tested.
 
