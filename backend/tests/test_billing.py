@@ -27,8 +27,8 @@ def test_billing_starts_inactive_and_prices_each_registered_pos_terminal(client)
     overview = client.get("/api/v1/billing/me", headers=headers)
     body = overview.json()
     assert body["active_pos_terminals"] == 3
-    assert body["unit_price_per_pos_month"] == "500.00"
-    assert body["estimated_monthly_total"] == "1500.00"
+    assert body["unit_price_per_pos_month"] == "800.00"
+    assert body["estimated_monthly_total"] == "1800.00"
     assert body["subscription_status"] == "not_started"
     assert body["payment_status"] == "not_configured"
     assert "no payment has been collected" in body["notice"]
@@ -119,7 +119,7 @@ def test_billing_discovers_pos_terminals_from_ingested_till_transactions(client)
     assert overview.status_code == 200
     body = overview.json()
     assert body["active_pos_terminals"] == 3
-    assert body["estimated_monthly_total"] == "1500.00"
+    assert body["estimated_monthly_total"] == "1800.00"
     assert len(body["terminals"]) == 3
     assert all(row["source"] == "connected_pos_feed" for row in body["terminals"])
     assert {row["display_name"] for row in body["terminals"]} == {"Till 01", "Till 02"}
@@ -207,7 +207,7 @@ def test_payfast_checkout_creates_pending_payment_without_activating_subscriptio
     response = client.post("/api/v1/billing/payfast/checkout", headers=headers)
     assert response.status_code == 200
     body = response.json()
-    assert body["amount"] == "500.00"
+    assert body["amount"] == "800.00"
     assert body["status"] == "pending_verification"
     assert body["checkout_url"] == "https://sandbox.payfast.co.za/eng/process"
     assert body["fields"]["notify_url"].endswith("/api/v1/billing/payfast/itn")
@@ -276,9 +276,9 @@ def test_verified_payfast_itn_activates_subscription_once(client, monkeypatch):
         "pf_payment_id": "1089250",
         "payment_status": "COMPLETE",
         "item_name": "VEXION monthly subscription",
-        "amount_gross": "500.00",
+        "amount_gross": "800.00",
         "amount_fee": "0.00",
-        "amount_net": "500.00",
+        "amount_net": "800.00",
         "currency": "ZAR",
         "token": "dc0521d3-55fe-269b-fa00-b647310d760f",
     }
@@ -304,12 +304,12 @@ def test_verified_payfast_itn_activates_subscription_once(client, monkeypatch):
     update_calls = []
     def fake_recurring_update(**kwargs):
         update_calls.append(kwargs)
-        return 50000
+        return 80000
     monkeypatch.setattr(billing_routes, "update_recurring_subscription_amount", fake_recurring_update)
     price_update = client.post("/api/v1/billing/payfast/update-amount", headers=headers)
     assert price_update.status_code == 200
     assert price_update.json()["status"] == "already_synced"
-    assert price_update.json()["recurring_amount"] == "500.00"
+    assert price_update.json()["recurring_amount"] == "800.00"
     assert price_update.json()["effective_for"] == "future recurring charges"
     assert update_calls == []
 
@@ -325,7 +325,7 @@ def test_verified_payfast_itn_activates_subscription_once(client, monkeypatch):
     # identifies the active recurring subscription.
     recurring_fields = {key: value for key, value in fields.items() if key != "m_payment_id"}
     recurring_fields["pf_payment_id"] = "1089251"
-    recurring_fields["amount_gross"] = "499.99"
+    recurring_fields["amount_gross"] = "799.99"
     recurring_signature = generate_signature(recurring_fields, "test-pass", recurring_fields.keys())
     recurring_payload = urlencode({**recurring_fields, "signature": recurring_signature})
     wrong_amount = client.post(
@@ -336,7 +336,7 @@ def test_verified_payfast_itn_activates_subscription_once(client, monkeypatch):
     assert wrong_amount.status_code == 400
 
     recurring_fields["pf_payment_id"] = "1089252"
-    recurring_fields["amount_gross"] = "500.00"
+    recurring_fields["amount_gross"] = "800.00"
     recurring_signature = generate_signature(recurring_fields, "test-pass", recurring_fields.keys())
     recurring_payload = urlencode({**recurring_fields, "signature": recurring_signature})
     recurring = client.post(
@@ -401,7 +401,7 @@ def test_verified_payfast_itn_activates_subscription_once(client, monkeypatch):
         "pf_payment_id": "1089255",
         "payment_status": "COMPLETE",
         "item_name": "VEXION monthly subscription",
-        "amount_gross": "500.00",
+        "amount_gross": "800.00",
         "currency": "ZAR",
         "token": new_token,
     }
@@ -520,7 +520,7 @@ def test_payfast_itn_requires_recurring_subscription_token(client, monkeypatch):
         "pf_payment_id": "1089260",
         "payment_status": "COMPLETE",
         "item_name": "VEXION monthly subscription",
-        "amount_gross": "500.00",
+        "amount_gross": "800.00",
     }
     signature = generate_signature(fields, "test-pass", fields.keys())
     payload = urlencode({**fields, "signature": signature})
@@ -586,7 +586,7 @@ def test_billing_overview_preserves_provider_synced_recurring_amount(client, mon
         "pf_payment_id": "1090001",
         "payment_status": "COMPLETE",
         "item_name": "VEXION monthly subscription",
-        "amount_gross": "500.00",
+        "amount_gross": "800.00",
         "currency": "ZAR",
         "token": token,
     }
@@ -615,7 +615,7 @@ def test_billing_overview_preserves_provider_synced_recurring_amount(client, mon
         "pf_payment_id": "1090002",
         "payment_status": "COMPLETE",
         "item_name": "VEXION monthly subscription",
-        "amount_gross": "500.00",
+        "amount_gross": "800.00",
         "currency": "ZAR",
         "token": token,
     }
@@ -676,7 +676,7 @@ def test_owner_can_cancel_payfast_subscription_only_after_provider_confirmation(
         "pf_payment_id": "1090101",
         "payment_status": "COMPLETE",
         "item_name": "VEXION monthly subscription",
-        "amount_gross": "500.00",
+        "amount_gross": "800.00",
         "currency": "ZAR",
         "token": token,
     }
