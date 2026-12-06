@@ -82,7 +82,7 @@ def test_eft_admin_queue_fails_closed_without_operator_allowlist(client, monkeyp
     from app.core.config import settings
 
     headers = register_owner(client, "eft-not-platform-admin@example.com")
-    monkeypatch.setattr(settings, "billing_admin_emails", "")
+    monkeypatch.setattr(settings, "billing_admin_user_ids", "")
     response = client.get("/api/v1/billing/eft/admin/submissions", headers=headers)
     assert response.status_code == 503
 
@@ -107,7 +107,6 @@ def test_eft_proof_does_not_activate_subscription_until_cleared_deposit_is_verif
     monkeypatch.setattr(settings, "eft_account_number", "0000000000")
     monkeypatch.setattr(settings, "eft_account_type", "Business")
     monkeypatch.setattr(settings, "eft_branch_code", "000000")
-    monkeypatch.setattr(settings, "billing_admin_emails", "billing-admin@example.com")
     monkeypatch.setattr(eft_routes, "presigned_upload", lambda *_args, **_kwargs: {
         "url": "https://private-storage.invalid", "fields": {"key": "test"}, "expires_in": 300
     })
@@ -139,6 +138,8 @@ def test_eft_proof_does_not_activate_subscription_until_cleared_deposit_is_verif
     assert before["payment_status"] == "not_configured"
 
     admin_headers = register_owner(client, "billing-admin@example.com")
+    admin_user_id = client.get("/api/v1/auth/me", headers=admin_headers).json()["id"]
+    monkeypatch.setattr(settings, "billing_admin_user_ids", admin_user_id)
     approval = client.post(
         f"/api/v1/billing/eft/admin/submissions/{upload.json()['submission_id']}/approve",
         headers=admin_headers,
@@ -175,7 +176,8 @@ def test_platform_billing_operator_cannot_approve_own_business_payment(client, m
     import app.api.routes.eft_billing as eft_routes
 
     headers = register_owner(client, "same-business-billing-admin@example.com")
-    monkeypatch.setattr(settings, "billing_admin_emails", "same-business-billing-admin@example.com")
+    operator_user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
+    monkeypatch.setattr(settings, "billing_admin_user_ids", operator_user_id)
     add_terminal(client, headers, "SELF-APPROVAL-POS")
     invoice = client.post("/api/v1/billing/eft/invoices", headers=headers).json()
 
