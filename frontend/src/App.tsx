@@ -1135,6 +1135,17 @@ function BillingWorkspace({session}:{session:AuthData}) {
   </section>;
 }
 
+type ReferralDashboardData = {
+  referral_code: string;
+  registered_referrals: number;
+  payment_verified_referrals: number;
+  required_referrals: number;
+  remaining_to_qualify: number;
+  discount_eligible: boolean;
+  referrals: {id:string;business_name:string;status:string;created_at:string}[];
+  reward_terms: {standard_price_per_pos_month:number;qualified_price_per_pos_month:number;payment_verification_available:boolean;note:string};
+};
+
 function ReferralWorkspace({session}:{session:AuthData}) {
   const [data,setData]=useState<ReferralDashboardData|null>(null);
   const [loading,setLoading]=useState(true);
