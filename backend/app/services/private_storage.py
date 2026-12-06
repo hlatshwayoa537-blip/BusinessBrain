@@ -232,7 +232,7 @@ def scan_object_with_clamav(key: str) -> None:
                 if len(response_bytes) > 4096:
                     break
             complete_response = response_bytes.endswith(b"\n")
-            result = response_bytes.decode("utf-8", errors="replace").strip()
+            result = response_bytes[:-1].decode("utf-8", errors="replace").strip() if complete_response else response_bytes.decode("utf-8", errors="replace").strip()
     except OSError as exc:
         raise HTTPException(status_code=503, detail="Malware scanning service is unavailable. The file remains quarantined.") from exc
     finally:
