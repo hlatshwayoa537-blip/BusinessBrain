@@ -1,6 +1,6 @@
 import uuid
 from datetime import date, datetime, timezone
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
@@ -773,6 +773,13 @@ class PlatformBillingInvoice(Base):
 
 class EFTPaymentSubmission(Base):
     __tablename__ = "eft_payment_submissions"
+    __table_args__ = (
+        Index(
+            "uq_eft_payment_submissions_one_open_per_invoice", "invoice_id", unique=True,
+            postgresql_where=text("status IN ('upload_pending', 'submitted')"),
+            sqlite_where=text("status IN ('upload_pending', 'submitted')"),
+        ),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     invoice_id: Mapped[str] = mapped_column(ForeignKey("platform_billing_invoices.id", ondelete="RESTRICT"), nullable=False, index=True)
     business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
