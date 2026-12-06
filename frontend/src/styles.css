@@ -288,3 +288,22 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+
+/* EFT subscription billing */
+.billing-invoice-panel{margin-top:18px;padding:20px;border:1px solid #263e50;border-radius:12px;background:#0e1d2b}
+.billing-invoice-list{display:grid;gap:10px}
+.billing-invoice-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:14px;border:1px solid #263e50;border-radius:10px;background:#102235}
+.billing-invoice-row>div{min-width:0}
+.billing-invoice-row>div strong,.billing-invoice-row>div span{display:block}
+.billing-invoice-row>div strong{color:#e8f0f7;font-size:13px;overflow-wrap:anywhere}
+.billing-invoice-row>div span{margin-top:5px;color:#8fa5b7;font-size:11px;overflow-wrap:anywhere}
+.billing-bank-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.billing-bank-details>div{padding:12px;border:1px solid #263e50;border-radius:9px;background:#102235;min-width:0}
+.billing-bank-details span,.billing-bank-details strong{display:block}
+.billing-bank-details span{font-size:11px;color:#8fa5b7}
+.billing-bank-details strong{margin-top:5px;color:#e8f0f7;font-size:13px;overflow-wrap:anywhere}
+.billing-admin-reject{display:flex;gap:8px;align-items:center;grid-column:1/-1}
+.billing-admin-reject input{min-width:0;flex:1;padding:10px;border:1px solid #30495d;border-radius:8px;background:#0a1724;color:#eef6fb}
+.billing-invoice-panel .finance-form{margin-top:16px}
+@media(max-width:700px){.billing-invoice-row{grid-template-columns:1fr;align-items:stretch}.billing-invoice-row>button{width:100%}.billing-admin-reject{flex-direction:column;align-items:stretch}.billing-bank-details{grid-template-columns:1fr}}
