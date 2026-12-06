@@ -745,3 +745,75 @@ class CustomerInvoicePayment(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     recorded_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class PlatformBillingInvoice(Base):
+    __tablename__ = "platform_billing_invoices"
+    __table_args__ = (
+        UniqueConstraint("invoice_reference", name="uq_platform_billing_invoice_reference"),
+        UniqueConstraint("business_id", "billing_period", name="uq_platform_billing_invoice_business_period"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    invoice_reference: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    billing_period: Mapped[str] = mapped_column(String(7), nullable=False)
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ZAR")
+    terminal_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    total_amount: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
+    referral_discount_applied: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="issued", index=True)
+    issued_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class EFTPaymentSubmission(Base):
+    __tablename__ = "eft_payment_submissions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    invoice_id: Mapped[str] = mapped_column(ForeignKey("platform_billing_invoices.id", ondelete="RESTRICT"), nullable=False, index=True)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    submitted_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    customer_bank_reference: Mapped[str] = mapped_column(String(100), nullable=False)
+    proof_storage_key: Mapped[str] = mapped_column(String(500), nullable=False, unique=True)
+    proof_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    proof_content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    proof_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="submitted", index=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class EFTSettlement(Base):
+    __tablename__ = "eft_settlements"
+    __table_args__ = (
+        UniqueConstraint("invoice_id", name="uq_eft_settlement_invoice"),
+        UniqueConstraint("bank_deposit_reference", name="uq_eft_settlement_bank_deposit_reference"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    invoice_id: Mapped[str] = mapped_column(ForeignKey("platform_billing_invoices.id", ondelete="RESTRICT"), nullable=False, index=True)
+    submission_id: Mapped[str] = mapped_column(ForeignKey("eft_payment_submissions.id", ondelete="RESTRICT"), nullable=False, unique=True)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    amount: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ZAR")
+    bank_deposit_reference: Mapped[str] = mapped_column(String(100), nullable=False)
+    cleared_on: Mapped[date] = mapped_column(Date, nullable=False)
+    verified_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class PlatformBillingAuditEvent(Base):
+    __tablename__ = "platform_billing_audit_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    business_id: Mapped[str | None] = mapped_column(ForeignKey("businesses.id", ondelete="SET NULL"), nullable=True, index=True)
+    invoice_id: Mapped[str | None] = mapped_column(ForeignKey("platform_billing_invoices.id", ondelete="SET NULL"), nullable=True, index=True)
+    submission_id: Mapped[str | None] = mapped_column(ForeignKey("eft_payment_submissions.id", ondelete="SET NULL"), nullable=True, index=True)
+    actor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    details_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
