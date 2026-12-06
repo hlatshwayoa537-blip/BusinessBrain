@@ -57,7 +57,8 @@ This checklist defines the evidence required before VEXION can be called a relea
 - [x] Proof upload is quarantined, content-validated and malware-scanned before it becomes reviewable; upload alone never activates service.
 - [x] Platform billing-operator user-ID allowlist is separate from business membership roles and fails closed when unset.
 - [ ] Configure `BILLING_ADMIN_USER_IDS` and bank instructions in Render private environment variables and validate them in a non-production environment.
-- [ ] Wire and test the actual customer/admin UI against the EFT endpoints.
+- [x] Wire the repository React frontend to customer EFT invoices, instructions, proof uploads, invoice proof status and the operator review/settlement endpoints.
+- [ ] Prove the published Base44 app is synchronised with this repository or migrate the published app to the tested React frontend.
 - [x] Historical PayFast payment and charge records remain preserved for audit.
 - [x] Subscription invoices are calculated per active POS terminal using the approved ZAR prices: R800 standard and R500 only after five payment-verified referrals.
 - [x] Invoice references are unique and linked to the correct business, amount, and billing period.
@@ -96,7 +97,7 @@ This checklist defines the evidence required before VEXION can be called a relea
 - Historical PayFast models remain for audit. EFT invoices, submissions, settlements and audit events now have separate models and a migration; production migration validation remains outstanding.
 - EFT proof uploads reuse the existing private quarantine and malware-scanning service; live S3-compatible storage and ClamAV configuration still need validation.
 - The repository supports generic POS ingestion/import paths, but no named POS provider has been confirmed as production-certified for VEXION.
-- The Base44 UI is not proven to be synchronised with the GitHub branch, and EFT screens/API calls are not yet wired.
+- The GitHub React frontend now calls the EFT API, but the published Base44 UI is not proven to be synchronised with this repository. The UI change is not live until its deployment path is confirmed.
 - Latest CI evidence: 174 backend tests pass; frontend production build and npm audit pass; PostgreSQL 16 full migration upgrade plus latest migration downgrade/re-upgrade pass.
 - Passing CI does not establish live POS, bank settlement, private storage, email, or production migration readiness.
 
