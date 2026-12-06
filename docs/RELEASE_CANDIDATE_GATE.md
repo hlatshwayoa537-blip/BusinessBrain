@@ -63,6 +63,7 @@ This checklist defines the evidence required before VEXION can be called a relea
 - [x] Subscription invoices are calculated per active POS terminal using the approved ZAR prices: R800 standard and R500 only after five payment-verified referrals.
 - [x] Invoice references are unique and linked to the correct business, amount, and billing period.
 - [x] Bank instructions are served only to authenticated customers with an unpaid invoice.
+- [x] Invoice issuance and EFT instructions fail closed until bank details, private object storage and malware scanning are all configured.
 - [x] Proof upload uses private quarantine, tenant-scoped records, file type/size validation and malware scanning; proof is never treated as proof of cleared funds.
 - [ ] Validate private object storage and malware scanning with the configured non-production services.
 - [x] Only a separately authorised NexusAI platform billing operator can review and approve/reject a submission.
@@ -93,7 +94,7 @@ This checklist defines the evidence required before VEXION can be called a relea
 
 ## Current known blockers (6 December 2026)
 
-- EFT API, ledger and repository React customer/admin UI are implemented on the development branch. Production EFT configuration is not set; the Render API environment currently has no `BILLING_ADMIN_USER_IDS` or `EFT_*` keys.
+- EFT API, ledger and repository React customer/admin UI are implemented on the development branch. Invoice issuance is fail-closed until all EFT dependencies are configured. Production EFT configuration is not set; the Render API environment currently has no `BILLING_ADMIN_USER_IDS`, `EFT_*`, `S3_*` or `CLAMAV_HOST` keys.
 - Historical PayFast models remain for audit. EFT invoices, submissions, settlements and audit events now have separate models and a migration; production migration validation remains outstanding.
 - EFT proof uploads reuse the existing private quarantine and malware-scanning service; live S3-compatible storage and ClamAV configuration still need validation.
 - The repository supports generic POS ingestion/import paths, but no named POS provider has been confirmed as production-certified for VEXION.
