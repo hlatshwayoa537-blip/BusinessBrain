@@ -101,7 +101,7 @@ This checklist defines the evidence required before VEXION can be called a relea
 - The repository supports generic POS ingestion/import paths, but no named POS provider has been confirmed as production-certified for VEXION.
 - Render deployment path is confirmed: `businessbrain-web` (static site) and `businessbrain-api` both build from this repository's `main` branch and auto-deploy on new commits. The live deploys still point to commit `760a002`; this feature branch has not been deployed.
 - The published Base44 app (`vexion-next-core.base44.app`) is a separate surface and is not proven to be synchronised with the GitHub/Render frontend.
-- Latest CI evidence (commit `04be2f1e7e8d5e627333f66b791d0ef5c602404b`): 181 backend tests pass; frontend production build and npm audit pass; PostgreSQL 16 full migration upgrade plus latest migration downgrade/re-upgrade pass. The added ClamAV protocol tests use a mocked scanner socket; they verify the client protocol and fail-closed handling, not the deployed scanner itself.
+- Latest CI evidence (commit `ddc667f4625c757205d976d4c332341e62f9ae4f`): 181 backend tests pass; frontend production build and npm audit pass; PostgreSQL 16 full migration upgrade plus latest migration downgrade/re-upgrade pass. The ClamAV client now correctly reads the NUL-terminated response required by its `zINSTREAM` command framing. The protocol tests use a mocked scanner socket; they verify framing and fail-closed handling, not the deployed scanner itself.
 - Passing CI does not establish live POS, bank settlement, private storage, email, or production migration readiness.
 
 ## Release decision
@@ -113,3 +113,6 @@ Staging infrastructure update (6 Dec 2026): private ClamAV service `vexion-stagi
 
 
 Automated validation update (6 Dec 2026): commit `04be2f1e7e8d5e627333f66b791d0ef5c602404b` passed 181 backend tests, the full CI backend job, PostgreSQL migration smoke job, and frontend build/npm audit job. The initial ClamAV test run exposed two incorrect test terminators; those assertions were corrected and the rerun passed. No production services or databases were changed.
+
+
+ClamAV protocol correction (6 Dec 2026): review of the official ClamAV protocol specification identified that `zINSTREAM` replies are NUL-terminated, not newline-terminated. The client parser and tests now use the matching NUL terminator. Latest CI on `ddc667f4625c757205d976d4c332341e62f9ae4f`: 181 backend tests pass, all three full-CI jobs pass (backend, PostgreSQL migration smoke, frontend build/npm audit). The live daemon EICAR test and live S3 upload/download/delete test are still release blockers.
