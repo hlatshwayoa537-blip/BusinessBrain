@@ -64,10 +64,10 @@ def _business_membership(user: User, db: Session) -> Membership:
 
 
 def _platform_billing_admin(user: User) -> None:
-    allowed = settings.platform_billing_admin_email_set
+    allowed = settings.platform_billing_admin_user_id_set
     if not allowed:
         raise HTTPException(status_code=503, detail="Platform billing administration is not configured.")
-    if user.email.strip().lower() not in allowed:
+    if user.id not in allowed:
         raise HTTPException(status_code=403, detail="Authorised NexusAI billing operator access is required.")
 
 
