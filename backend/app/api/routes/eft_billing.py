@@ -246,7 +246,11 @@ def create_proof_upload(
     db.add(row)
     _audit(db, user, "eft_proof_upload_started", business_id=invoice.business_id,
            invoice_id=invoice.id, submission_id=row.id, details={"filename": filename, "size_bytes": payload.size_bytes})
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A proof submission already exists for this invoice.") from None
     return {"submission_id": row.id, "upload_url": upload["url"], "method": "POST",
             "fields": upload["fields"], "expires_in": 300}
 
