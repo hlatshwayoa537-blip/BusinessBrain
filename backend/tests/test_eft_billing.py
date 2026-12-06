@@ -35,6 +35,9 @@ def test_eft_invoice_is_per_active_terminal_and_idempotent_for_period(client):
     assert repeated.status_code == 201
     assert repeated.json()["id"] == body["id"]
     assert repeated.json()["invoice_reference"] == body["invoice_reference"]
+    listed = client.get("/api/v1/billing/eft/invoices", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json()[0]["payment_submission"] is None
 
 
 def test_eft_invoice_requires_at_least_one_active_pos_terminal(client):
@@ -132,6 +135,8 @@ def test_eft_proof_does_not_activate_subscription_until_cleared_deposit_is_verif
     )
     assert completed.status_code == 200
     assert completed.json()["status"] == "submitted"
+    invoice_history = client.get("/api/v1/billing/eft/invoices", headers=owner_headers)
+    assert invoice_history.json()[0]["payment_submission"]["status"] == "submitted"
 
     before = client.get("/api/v1/billing/me", headers=owner_headers).json()
     assert before["subscription_status"] == "not_started"
