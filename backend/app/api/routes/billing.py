@@ -156,6 +156,8 @@ def billing_overview(user: User = Depends(get_current_user), db: Session = Depen
         "eft_available": bool(
             settings.eft_bank_name and settings.eft_account_holder and settings.eft_account_number
             and settings.eft_account_type and settings.eft_branch_code
+            and settings.s3_bucket and settings.s3_access_key_id and settings.s3_secret_access_key
+            and settings.clamav_host
         ),
         "subscription_price_out_of_sync": False,
         "subscription_update_available": False,
