@@ -50,7 +50,12 @@ This checklist defines the evidence required before VEXION can be called a relea
 
 ## Gate 5 — Subscription billing and EFT (release blocker)
 
-- [ ] New customer payment journeys use EFT only; PayFast checkout, recurring updates, and cancellation are not offered.
+- [x] New customer payment journeys no longer expose PayFast checkout, recurring updates, cancellation or ITN routes; historical PayFast records and tables are retained.
+- [x] EFT backend invoice, bank-instruction, proof-upload, proof-completion, operator review and settlement endpoints are implemented on the development branch.
+- [x] Proof upload is quarantined, content-validated and malware-scanned before it becomes reviewable; upload alone never activates service.
+- [x] Platform billing-operator email allowlist is separate from business membership roles and fails closed when unset.
+- [ ] Configure the operator allowlist and bank instructions in Render private environment variables and validate them in a non-production environment.
+- [ ] Wire and test the actual customer/admin UI against the EFT endpoints.
 - [ ] Historical PayFast payment and charge records remain preserved for audit.
 - [ ] Subscription invoices are calculated per active POS terminal using the approved ZAR prices: R800 standard and R500 only after five payment-verified referrals.
 - [ ] Invoice references are unique and linked to the correct business, invoice, amount, and billing period.
@@ -83,11 +88,11 @@ This checklist defines the evidence required before VEXION can be called a relea
 
 ## Current known blockers (6 December 2026)
 
-- The current billing router still exposes PayFast checkout, recurring amount update, cancellation, and ITN processing. EFT-only billing is not implemented yet.
-- The current model has business membership roles and PayFast-specific payment records; a separate platform billing-operator authorisation and EFT ledger/review workflow still need to be implemented.
-- Existing private evidence storage includes upload quarantine and malware scanning, but its suitability and configuration for billing evidence must be verified before reuse.
+- EFT API and ledger are implemented on the development branch; the customer/admin UI is not yet connected, and production configuration is intentionally unset.
+- Historical PayFast models remain for audit. EFT invoices, submissions, settlements and audit events now have separate models and a migration; production migration validation remains outstanding.
+- EFT proof uploads reuse the existing private quarantine and malware-scanning service; live S3-compatible storage and ClamAV configuration still need validation.
 - The repository supports generic POS ingestion/import paths, but no named POS provider has been confirmed as production-certified for VEXION.
-- The Base44 UI is not proven to be synchronised with the GitHub branch, and new EFT screens/API calls are not yet wired.
+- The Base44 UI is not proven to be synchronised with the GitHub branch, and EFT screens/API calls are not yet wired.
 - Passing CI does not establish live POS, bank settlement, private storage, email, or production migration readiness.
 
 ## Release decision
