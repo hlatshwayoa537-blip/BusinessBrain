@@ -94,7 +94,7 @@ This checklist defines the evidence required before VEXION can be called a relea
 
 ## Current known blockers (6 December 2026)
 
-- EFT API, ledger and repository React customer/admin UI are implemented on the development branch. Invoice issuance is fail-closed until all EFT dependencies are configured. Production EFT configuration is not set; the production Render API has no `BILLING_ADMIN_USER_IDS`, `EFT_*`, `S3_*` or `CLAMAV_HOST` keys. A private Neon Object Storage bucket and scoped storage credential have been created for the separate VEXION staging branch, and its S3 settings have been saved to the staging Render API; the staging deploy is still in progress. ClamAV is not configured, and storage upload/scan has not yet passed an end-to-end staging test.
+- EFT API, ledger and repository React customer/admin UI are implemented on the development branch. Invoice issuance is fail-closed until all EFT dependencies are configured. Production EFT configuration is not set; the production Render API has no `BILLING_ADMIN_USER_IDS`, `EFT_*`, `S3_*` or `CLAMAV_HOST` keys. A private Neon Object Storage bucket and scoped storage credential have been created for the separate VEXION staging branch. Its S3 settings are configured on the staging Render API. A private Render ClamAV service is deployed in Frankfurt on TCP 3310, with updated signatures; the staging API has `CLAMAV_HOST` and `CLAMAV_PORT` configured and its latest deploy is live. The scanner's end-to-end INSTREAM/EICAR test and real S3 proof-upload flow remain unverified.
 - Historical PayFast models remain for audit. EFT invoices, submissions, settlements and audit events now have separate models and a migration; production migration validation remains outstanding.
 - EFT proof uploads reuse the existing private quarantine and malware-scanning service; live S3-compatible storage and ClamAV configuration still need validation.
 - The repository supports generic POS ingestion/import paths, but no named POS provider has been confirmed as production-certified for VEXION.
@@ -106,3 +106,6 @@ This checklist defines the evidence required before VEXION can be called a relea
 ## Release decision
 
 A release candidate may be declared only when all release-blocking items above have evidence attached to the exact candidate commit. External integrations that cannot yet be validated must be explicitly marked as pilot-only or unavailable, not represented as production-ready.
+
+
+Staging infrastructure update (6 Dec 2026): private ClamAV service `vexion-staging-clamav-n22g` uses `clamav/clamav:1.4`, plan `1c-2g`, Frankfurt region, and TCP port 3310. The Render private service is not internet-facing. Staging API deployment `dep-dcaqq9gm7kps7397tdig` is live with the scanner host/port and private Neon S3 configuration. No production resources were changed.
