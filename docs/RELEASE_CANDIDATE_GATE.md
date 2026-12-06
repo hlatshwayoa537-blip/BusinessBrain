@@ -65,7 +65,8 @@ This checklist defines the evidence required before VEXION can be called a relea
 - [x] Bank instructions are served only to authenticated customers with an unpaid invoice.
 - [x] Invoice issuance and EFT instructions fail closed until bank details, private object storage and malware scanning are all configured.
 - [x] Proof upload uses private quarantine, tenant-scoped records, file type/size validation and malware scanning; proof is never treated as proof of cleared funds.
-- [ ] Validate private object storage and malware scanning with the configured non-production services.
+- [ ] Validate private object storage and malware scanning with the configured non-production services using an actual staging S3 upload/download/delete and a live EICAR INSTREAM test against the deployed ClamAV daemon.
+- [x] Add automated ClamAV INSTREAM protocol tests for clean verdict, EICAR FOUND verdict, truncated response and unreachable scanner; add EFT route tests proving infected proofs are rejected/deleted and scanner outages remain quarantined.
 - [x] Only a separately authorised NexusAI platform billing operator can review and approve/reject a submission.
 - [x] A business owner or administrator cannot approve their own payment.
 - [x] Approval requires an exact cleared bank deposit amount and a unique bank-deposit reference; repeat approval is rejected.
@@ -94,13 +95,13 @@ This checklist defines the evidence required before VEXION can be called a relea
 
 ## Current known blockers (6 December 2026)
 
-- EFT API, ledger and repository React customer/admin UI are implemented on the development branch. Invoice issuance is fail-closed until all EFT dependencies are configured. Production EFT configuration is not set; the production Render API has no `BILLING_ADMIN_USER_IDS`, `EFT_*`, `S3_*` or `CLAMAV_HOST` keys. A private Neon Object Storage bucket and scoped storage credential have been created for the separate VEXION staging branch. Its S3 settings are configured on the staging Render API. A private Render ClamAV service is deployed in Frankfurt on TCP 3310, with updated signatures; the staging API has `CLAMAV_HOST` and `CLAMAV_PORT` configured and its latest deploy is live. The scanner's end-to-end INSTREAM/EICAR test and real S3 proof-upload flow remain unverified.
+- EFT API, ledger and repository React customer/admin UI are implemented on the development branch. Invoice issuance is fail-closed until all EFT dependencies are configured. Production EFT configuration is not set; the production Render API has no `BILLING_ADMIN_USER_IDS`, `EFT_*`, `S3_*` or `CLAMAV_HOST` keys. A private Neon Object Storage bucket and scoped storage credential have been created for the separate VEXION staging branch. Its S3 settings are configured on the staging Render API. A private Render ClamAV service is deployed in Frankfurt on TCP 3310, with updated signatures; the staging API has `CLAMAV_HOST` and `CLAMAV_PORT` configured and its latest deploy is live. The ClamAV daemon log confirms startup and a fresh `daily.cld` database update (version 28203; 355,834 signatures). The actual EICAR INSTREAM request against that deployed daemon and real S3 presigned upload/download/delete flow remain unverified.
 - Historical PayFast models remain for audit. EFT invoices, submissions, settlements and audit events now have separate models and a migration; production migration validation remains outstanding.
 - EFT proof uploads reuse the existing private quarantine and malware-scanning service; live S3-compatible storage and ClamAV configuration still need validation.
 - The repository supports generic POS ingestion/import paths, but no named POS provider has been confirmed as production-certified for VEXION.
 - Render deployment path is confirmed: `businessbrain-web` (static site) and `businessbrain-api` both build from this repository's `main` branch and auto-deploy on new commits. The live deploys still point to commit `760a002`; this feature branch has not been deployed.
 - The published Base44 app (`vexion-next-core.base44.app`) is a separate surface and is not proven to be synchronised with the GitHub/Render frontend.
-- Latest CI evidence: 175 backend tests pass; frontend production build and npm audit pass; PostgreSQL 16 full migration upgrade plus latest migration downgrade/re-upgrade pass.
+- Latest CI evidence (commit `04be2f1e7e8d5e627333f66b791d0ef5c602404b`): 181 backend tests pass; frontend production build and npm audit pass; PostgreSQL 16 full migration upgrade plus latest migration downgrade/re-upgrade pass. The added ClamAV protocol tests use a mocked scanner socket; they verify the client protocol and fail-closed handling, not the deployed scanner itself.
 - Passing CI does not establish live POS, bank settlement, private storage, email, or production migration readiness.
 
 ## Release decision
@@ -109,3 +110,6 @@ A release candidate may be declared only when all release-blocking items above h
 
 
 Staging infrastructure update (6 Dec 2026): private ClamAV service `vexion-staging-clamav-n22g` uses `clamav/clamav:1.4`, plan `1c-2g`, Frankfurt region, and TCP port 3310. The Render private service is not internet-facing. Staging API deployment `dep-dcaqq9gm7kps7397tdig` is live with the scanner host/port and private Neon S3 configuration. No production resources were changed.
+
+
+Automated validation update (6 Dec 2026): commit `04be2f1e7e8d5e627333f66b791d0ef5c602404b` passed 181 backend tests, the full CI backend job, PostgreSQL migration smoke job, and frontend build/npm audit job. The initial ClamAV test run exposed two incorrect test terminators; those assertions were corrected and the rerun passed. No production services or databases were changed.
