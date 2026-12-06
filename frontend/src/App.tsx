@@ -1079,7 +1079,7 @@ function BillingWorkspace({session}:{session:AuthData}) {
       </div>
 
       <div className="billing-invoice-panel">
-        <div className="recruitment-card-heading"><div><span className="eyebrow">NEXUSAI EFT BILLING</span><h3>Your subscription invoices</h3></div><button type="button" className="network-primary-button" onClick={()=>void issueInvoice()} disabled={busy||data.active_pos_terminals<1}>{busy?"Preparing…":"Generate current invoice"}</button></div>
+        <div className="recruitment-card-heading"><div><span className="eyebrow">NEXUSAI EFT BILLING</span><h3>Your subscription invoices</h3></div><button type="button" className="network-primary-button" onClick={()=>void issueInvoice()} disabled={busy||!data.eft_available||data.active_pos_terminals<1}>{busy?"Preparing…":"Generate current invoice"}</button></div>
         {invoices.length===0?<p className="network-empty">No subscription invoices yet. Generate an invoice when your POS terminals are ready.</p>:<div className="billing-invoice-list">{invoices.map(invoice=><article className="billing-invoice-row" key={invoice.id}>
           <div><strong>{invoice.invoice_reference}</strong><span>{invoice.billing_period} · {invoice.terminal_count} POS terminal(s) · due {invoice.due_date}</span>{invoice.payment_submission&&<span>Proof status: {invoice.payment_submission.status.replaceAll("_"," ")}{invoice.payment_submission.review_note?" · "+invoice.payment_submission.review_note:""}</span>}</div>
           <div><strong>{money(invoice.total_amount)}</strong><span className={"profile-status billing-status-"+(invoice.status==="paid"?"paid":"pending")}>{invoice.status}</span></div>
@@ -1108,7 +1108,7 @@ function BillingWorkspace({session}:{session:AuthData}) {
           <p className="finance-disclaimer">Uploading proof does not activate your subscription. NexusAI must verify the cleared deposit in its bank account first.</p>
         </form>
       </div>}
-      {!data.eft_available&&<p className="billing-setup-note">EFT invoices can be prepared, but bank instructions are not available until NexusAI configures its payment details.</p>}
+      {!data.eft_available&&<p className="billing-setup-note">EFT billing is not open yet. NexusAI must configure bank instructions, private proof storage and malware scanning before customers can generate invoices or submit proof.</p>}
       <p className="finance-disclaimer">{data.notice}</p>
 
       {isPlatformAdmin&&<div className="billing-invoice-panel">
