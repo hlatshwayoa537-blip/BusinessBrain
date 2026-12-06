@@ -184,7 +184,17 @@ def list_invoices(user: User = Depends(get_current_user), db: Session = Depends(
     rows = db.scalars(select(PlatformBillingInvoice).where(
         PlatformBillingInvoice.business_id == membership.business_id,
     ).order_by(PlatformBillingInvoice.created_at.desc()).limit(100)).all()
-    return [_invoice_payload(row) for row in rows]
+    result = []
+    for invoice in rows:
+        submission = db.scalar(select(EFTPaymentSubmission).where(
+            EFTPaymentSubmission.invoice_id == invoice.id,
+            EFTPaymentSubmission.business_id == membership.business_id,
+        ).order_by(EFTPaymentSubmission.created_at.desc()).limit(1))
+        result.append({
+            **_invoice_payload(invoice),
+            "payment_submission": _submission_payload(submission) if submission else None,
+        })
+    return result
 
 
 @router.get("/invoices/{invoice_id}/instructions")
