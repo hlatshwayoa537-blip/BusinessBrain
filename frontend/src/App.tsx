@@ -864,6 +864,7 @@ type BillingInvoice = {
   period_start: string; period_end: string; due_date: string;
   currency: string; terminal_count: number; unit_price: string;
   total_amount: string; referral_discount_applied: boolean; status: string;
+  payment_submission?: {status:string;review_note?:string|null;created_at:string}|null;
 };
 
 type EFTInstructions = {
@@ -1076,9 +1077,9 @@ function BillingWorkspace({session}:{session:AuthData}) {
       <div className="billing-invoice-panel">
         <div className="recruitment-card-heading"><div><span className="eyebrow">NEXUSAI EFT BILLING</span><h3>Your subscription invoices</h3></div><button type="button" className="network-primary-button" onClick={()=>void issueInvoice()} disabled={busy||data.active_pos_terminals<1}>{busy?"Preparing…":"Generate current invoice"}</button></div>
         {invoices.length===0?<p className="network-empty">No subscription invoices yet. Generate an invoice when your POS terminals are ready.</p>:<div className="billing-invoice-list">{invoices.map(invoice=><article className="billing-invoice-row" key={invoice.id}>
-          <div><strong>{invoice.invoice_reference}</strong><span>{invoice.billing_period} · {invoice.terminal_count} POS terminal(s) · due {invoice.due_date}</span></div>
+          <div><strong>{invoice.invoice_reference}</strong><span>{invoice.billing_period} · {invoice.terminal_count} POS terminal(s) · due {invoice.due_date}</span>{invoice.payment_submission&&<span>Proof status: {invoice.payment_submission.status.replaceAll("_"," ")}{invoice.payment_submission.review_note?" · "+invoice.payment_submission.review_note:""}</span>}</div>
           <div><strong>{money(invoice.total_amount)}</strong><span className={"profile-status billing-status-"+(invoice.status==="paid"?"paid":"pending")}>{invoice.status}</span></div>
-          {invoice.status==="issued"&&<button type="button" className="network-secondary-button" onClick={()=>void showInstructions(invoice.id)}>View EFT instructions</button>}
+          {invoice.status==="issued"&&<button type="button" className="network-secondary-button" onClick={()=>void showInstructions(invoice.id)}>{invoice.payment_submission?.status==="submitted"?"View payment details":"View EFT instructions"}</button>}
         </article>)}</div>}
       </div>
 
