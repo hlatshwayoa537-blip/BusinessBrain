@@ -59,6 +59,12 @@ def upgrade() -> None:
     op.create_index("ix_eft_payment_submissions_invoice_id", "eft_payment_submissions", ["invoice_id"])
     op.create_index("ix_eft_payment_submissions_business_id", "eft_payment_submissions", ["business_id"])
     op.create_index("ix_eft_payment_submissions_status", "eft_payment_submissions", ["status"])
+    op.create_index(
+        "uq_eft_payment_submissions_one_open_per_invoice",
+        "eft_payment_submissions", ["invoice_id"], unique=True,
+        postgresql_where=sa.text("status IN ('upload_pending', 'submitted')"),
+        sqlite_where=sa.text("status IN ('upload_pending', 'submitted')"),
+    )
 
     op.create_table(
         "eft_settlements",
@@ -98,5 +104,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("platform_billing_audit_events")
     op.drop_table("eft_settlements")
+    op.drop_index("uq_eft_payment_submissions_one_open_per_invoice", table_name="eft_payment_submissions")
     op.drop_table("eft_payment_submissions")
     op.drop_table("platform_billing_invoices")
