@@ -90,3 +90,126 @@ def test_eft_admin_queue_fails_closed_without_operator_allowlist(client, monkeyp
 def test_eft_routes_require_authentication(client):
     assert client.get("/api/v1/billing/eft/invoices").status_code == 401
     assert client.post("/api/v1/billing/eft/invoices").status_code == 401
+
+
+
+def test_eft_proof_does_not_activate_subscription_until_cleared_deposit_is_verified(client, monkeypatch):
+    from datetime import date
+    from app.core.config import settings
+    import app.api.routes.eft_billing as eft_routes
+
+    owner_headers = register_owner(client, "eft-paying-owner@example.com")
+    add_terminal(client, owner_headers)
+    invoice = client.post("/api/v1/billing/eft/invoices", headers=owner_headers).json()
+
+    monkeypatch.setattr(settings, "eft_bank_name", "Test Bank")
+    monkeypatch.setattr(settings, "eft_account_holder", "NexusAI Test")
+    monkeypatch.setattr(settings, "eft_account_number", "0000000000")
+    monkeypatch.setattr(settings, "eft_account_type", "Business")
+    monkeypatch.setattr(settings, "eft_branch_code", "000000")
+    monkeypatch.setattr(settings, "billing_admin_emails", "billing-admin@example.com")
+    monkeypatch.setattr(eft_routes, "presigned_upload", lambda *_args, **_kwargs: {
+        "url": "https://private-storage.invalid", "fields": {"key": "test"}, "expires_in": 300
+    })
+    monkeypatch.setattr(eft_routes, "object_head", lambda _key: {
+        "ContentLength": 20, "ContentType": "application/pdf"
+    })
+    monkeypatch.setattr(eft_routes, "validate_object_content", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(eft_routes, "scan_object_with_clamav", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(eft_routes, "promote_clean_object", lambda *_args, **_kwargs: None)
+
+    upload = client.post(
+        f"/api/v1/billing/eft/invoices/{invoice['id']}/proof-upload",
+        headers=owner_headers,
+        json={
+            "filename": "proof.pdf", "content_type": "application/pdf",
+            "size_bytes": 20, "customer_bank_reference": "CUSTOMER-REF-123",
+        },
+    )
+    assert upload.status_code == 201
+    completed = client.post(
+        f"/api/v1/billing/eft/proof-submissions/{upload.json()['submission_id']}/complete",
+        headers=owner_headers,
+    )
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "submitted"
+
+    before = client.get("/api/v1/billing/me", headers=owner_headers).json()
+    assert before["subscription_status"] == "not_started"
+    assert before["payment_status"] == "not_configured"
+
+    admin_headers = register_owner(client, "billing-admin@example.com")
+    approval = client.post(
+        f"/api/v1/billing/eft/admin/submissions/{upload.json()['submission_id']}/approve",
+        headers=admin_headers,
+        json={
+            "bank_deposit_reference": "BANK-CLEARED-REF-001",
+            "cleared_on": date.today().isoformat(),
+            "amount_received": "800.00",
+            "note": "Cleared deposit matched to bank statement.",
+        },
+    )
+    assert approval.status_code == 200
+    assert approval.json()["status"] == "paid"
+
+    after = client.get("/api/v1/billing/me", headers=owner_headers).json()
+    assert after["subscription_status"] == "active"
+    assert after["payment_status"] == "paid"
+    assert after["payment_provider"] == "eft"
+
+    duplicate = client.post(
+        f"/api/v1/billing/eft/admin/submissions/{upload.json()['submission_id']}/approve",
+        headers=admin_headers,
+        json={
+            "bank_deposit_reference": "BANK-CLEARED-REF-001",
+            "cleared_on": date.today().isoformat(),
+            "amount_received": "800.00",
+        },
+    )
+    assert duplicate.status_code == 409
+
+
+def test_platform_billing_operator_cannot_approve_own_business_payment(client, monkeypatch):
+    from datetime import date
+    from app.core.config import settings
+    import app.api.routes.eft_billing as eft_routes
+
+    headers = register_owner(client, "same-business-billing-admin@example.com")
+    monkeypatch.setattr(settings, "billing_admin_emails", "same-business-billing-admin@example.com")
+    add_terminal(client, headers, "SELF-APPROVAL-POS")
+    invoice = client.post("/api/v1/billing/eft/invoices", headers=headers).json()
+
+    monkeypatch.setattr(eft_routes, "presigned_upload", lambda *_args, **_kwargs: {
+        "url": "https://private-storage.invalid", "fields": {"key": "test"}, "expires_in": 300
+    })
+    monkeypatch.setattr(eft_routes, "object_head", lambda _key: {
+        "ContentLength": 20, "ContentType": "application/pdf"
+    })
+    monkeypatch.setattr(eft_routes, "validate_object_content", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(eft_routes, "scan_object_with_clamav", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(eft_routes, "promote_clean_object", lambda *_args, **_kwargs: None)
+
+    upload = client.post(
+        f"/api/v1/billing/eft/invoices/{invoice['id']}/proof-upload",
+        headers=headers,
+        json={
+            "filename": "proof.pdf", "content_type": "application/pdf",
+            "size_bytes": 20, "customer_bank_reference": "SELF-REF-123",
+        },
+    )
+    completed = client.post(
+        f"/api/v1/billing/eft/proof-submissions/{upload.json()['submission_id']}/complete",
+        headers=headers,
+    )
+    assert completed.status_code == 200
+
+    denied = client.post(
+        f"/api/v1/billing/eft/admin/submissions/{upload.json()['submission_id']}/approve",
+        headers=headers,
+        json={
+            "bank_deposit_reference": "SELF-BANK-REF-001",
+            "cleared_on": date.today().isoformat(),
+            "amount_received": "800.00",
+        },
+    )
+    assert denied.status_code == 403
