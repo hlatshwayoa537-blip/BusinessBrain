@@ -119,7 +119,7 @@ def test_billing_discovers_pos_terminals_from_ingested_till_transactions(client)
     assert overview.status_code == 200
     body = overview.json()
     assert body["active_pos_terminals"] == 3
-    assert body["estimated_monthly_total"] == "1800.00"
+    assert body["estimated_monthly_total"] == "2400.00"
     assert len(body["terminals"]) == 3
     assert all(row["source"] == "connected_pos_feed" for row in body["terminals"])
     assert {row["display_name"] for row in body["terminals"]} == {"Till 01", "Till 02"}
@@ -609,7 +609,7 @@ def test_billing_overview_preserves_provider_synced_recurring_amount(client, mon
     assert overview["subscription_update_available"] is True
 
     # The overview must not rewrite the last provider-confirmed amount. PayFast
-    # can legitimately charge the previously confirmed R500 amount until its update is confirmed.
+    # can legitimately charge the previously confirmed R800-per-terminal amount until its update is confirmed.
     recurring_fields = {
         "merchant_id": "10000100",
         "pf_payment_id": "1090002",
@@ -629,14 +629,14 @@ def test_billing_overview_preserves_provider_synced_recurring_amount(client, mon
     assert recurring.status_code == 200
     assert recurring.json()["recurring"] is True
 
-    monkeypatch.setattr(billing_routes, "update_recurring_subscription_amount", lambda **_kwargs: 100000)
+    monkeypatch.setattr(billing_routes, "update_recurring_subscription_amount", lambda **_kwargs: 160000)
     updated = client.post("/api/v1/billing/payfast/update-amount", headers=headers)
     assert updated.status_code == 200
     after_update = client.get("/api/v1/billing/me", headers=headers).json()
     assert after_update["subscription_price_out_of_sync"] is False
     assert after_update["subscription_update_available"] is False
 
-    new_recurring_fields = {**recurring_fields, "pf_payment_id": "1090003", "amount_gross": "1000.00"}
+    new_recurring_fields = {**recurring_fields, "pf_payment_id": "1090003", "amount_gross": "1600.00"}
     signature = generate_signature(new_recurring_fields, "test-pass", new_recurring_fields.keys())
     new_recurring_payload = urlencode({**new_recurring_fields, "signature": signature})
     new_recurring = client.post(
