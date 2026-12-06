@@ -844,6 +844,7 @@ type BillingOverview = {
   currency: string;
   subscription_status: string;
   payment_status: string;
+  payment_provider?: string | null;
   active_pos_terminals: number;
   inactive_pos_terminals: number;
   verified_direct_referrals: number;
@@ -853,15 +854,34 @@ type BillingOverview = {
   standard_unit_price: string;
   referral_unit_price: string;
   checkout_available: boolean;
-  subscription_update_available: boolean;
-  subscription_price_out_of_sync: boolean;
-  cancel_available: boolean;
+  eft_available: boolean;
   notice: string;
   terminals: {id:string;external_terminal_id:string;display_name:string;branch_name?:string|null;connection_id?:string|null;source?:string;status:string;created_at:string}[];
 };
 
+type BillingInvoice = {
+  id: string; invoice_reference: string; billing_period: string;
+  period_start: string; period_end: string; due_date: string;
+  currency: string; terminal_count: number; unit_price: string;
+  total_amount: string; referral_discount_applied: boolean; status: string;
+  payment_submission?: {status:string;review_note?:string|null;created_at:string}|null;
+};
+
+type EFTInstructions = {
+  bank_name: string; account_holder: string; account_number: string;
+  account_type: string; branch_code: string; payment_reference: string;
+  amount: string; currency: string; due_date: string;
+};
+
+type EFTAdminSubmission = {
+  id: string; invoice_id: string; customer_bank_reference: string;
+  proof_filename: string; proof_content_type: string; proof_size_bytes: number;
+  status: string; review_note?: string | null; created_at: string;
+};
+
 function BillingWorkspace({session}:{session:AuthData}) {
   const [data,setData]=useState<BillingOverview|null>(null);
+  const [invoices,setInvoices]=useState<BillingInvoice[]>([]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -869,76 +889,169 @@ function BillingWorkspace({session}:{session:AuthData}) {
   const [terminalId,setTerminalId]=useState("");
   const [terminalName,setTerminalName]=useState("");
   const [branchName,setBranchName]=useState("");
-  const [checkoutBusy,setCheckoutBusy]=useState(false);
-  const [priceSyncBusy,setPriceSyncBusy]=useState(false);
-  const [cancelBusy,setCancelBusy]=useState(false);
+  const [activeInvoiceId,setActiveInvoiceId]=useState("");
+  const [instructions,setInstructions]=useState<EFTInstructions|null>(null);
+  const [proofFile,setProofFile]=useState<File|null>(null);
+  const [customerBankReference,setCustomerBankReference]=useState("");
+  const [proofBusy,setProofBusy]=useState(false);
+  const [adminQueue,setAdminQueue]=useState<EFTAdminSubmission[]>([]);
+  const [isPlatformAdmin,setIsPlatformAdmin]=useState(false);
+  const [reviewBusy,setReviewBusy]=useState("");
+  const [reviewSubmissionId,setReviewSubmissionId]=useState("");
+  const [depositReference,setDepositReference]=useState("");
+  const [depositAmount,setDepositAmount]=useState("");
+  const [clearedOn,setClearedOn]=useState(new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Johannesburg"}));
+  const [reviewNote,setReviewNote]=useState("");
+  const [rejectionReason,setRejectionReason]=useState("");
 
   async function request(path:string,method="GET",body?:unknown) {
-    const response=await fetch(API_BASE+path,{method,headers:{Authorization:"Bearer "+session.access_token,...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
-    const result=await response.json();
-    if(!response.ok) throw new Error(result.detail||"Billing request failed.");
+    const response=await fetch(API_BASE+path,{
+      method,
+      headers:{Authorization:"Bearer "+session.access_token,...(body?{"Content-Type":"application/json"}:{})},
+      ...(body?{body:JSON.stringify(body)}:{})
+    });
+    const result=response.status===204?null:await response.json().catch(()=>({detail:"The server returned an unreadable response."}));
+    if(!response.ok) throw new Error(result?.detail||"Billing request failed.");
     return result;
   }
+
   async function load() {
     setLoading(true);setError("");
-    try {setData(await request("/billing/me") as BillingOverview);}
-    catch(err) {setError(err instanceof Error?err.message:"Billing information could not be loaded.");}
-    finally {setLoading(false);}
+    try {
+      const [overview,invoiceRows]=await Promise.all([
+        request("/billing/me"),
+        request("/billing/eft/invoices")
+      ]);
+      setData(overview as BillingOverview);
+      setInvoices(invoiceRows as BillingInvoice[]);
+      try {
+        const queue=await request("/billing/eft/admin/submissions") as EFTAdminSubmission[];
+        setAdminQueue(queue);setIsPlatformAdmin(true);
+      } catch {
+        setAdminQueue([]);setIsPlatformAdmin(false);
+      }
+    } catch(err) {
+      setError(err instanceof Error?err.message:"Billing information could not be loaded.");
+    } finally {setLoading(false);}
   }
   useEffect(()=>{void load();},[session.access_token]);
 
   async function registerTerminal(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();setBusy(true);setError("");setMessage("");
     try {
-      await request("/billing/terminals","POST",{external_terminal_id:terminalId.trim(),display_name:terminalName.trim(),branch_name:branchName.trim()||null});
+      await request("/billing/terminals","POST",{
+        external_terminal_id:terminalId.trim(),display_name:terminalName.trim(),branch_name:branchName.trim()||null
+      });
       setTerminalId("");setTerminalName("");setBranchName("");
-      setMessage("POS terminal registered. Your estimate has been refreshed.");
+      setMessage("POS terminal registered. Your monthly estimate has been refreshed.");
       await load();
     } catch(err) {setError(err instanceof Error?err.message:"POS terminal could not be registered.");}
     finally {setBusy(false);}
   }
+
   async function setTerminalStatus(id:string,status:"active"|"inactive") {
     setError("");setMessage("");
     try {await request("/billing/terminals/"+id,"PATCH",{status});setMessage("POS terminal status updated.");await load();}
     catch(err) {setError(err instanceof Error?err.message:"POS terminal status could not be updated.");}
   }
+
   const money=(value:string)=>"R "+Number(value).toLocaleString("en-ZA",{minimumFractionDigits:2,maximumFractionDigits:2});
-  async function startCheckout() {
-    setCheckoutBusy(true);setError("");setMessage("");
+
+  async function issueInvoice() {
+    setBusy(true);setError("");setMessage("");
     try {
-      const checkout=await request("/billing/payfast/checkout","POST") as {checkout_url:string;fields:Record<string,string>};
-      const form=document.createElement("form");
-      form.method="POST";form.action=checkout.checkout_url;
-      Object.entries(checkout.fields).forEach(([name,value])=>{
-        const input=document.createElement("input");input.type="hidden";input.name=name;input.value=value;form.appendChild(input);
-      });
-      document.body.appendChild(form);form.submit();
-    } catch(err) {setError(err instanceof Error?err.message:"PayFast checkout could not be started.");setCheckoutBusy(false);}
-  }
-  async function syncRecurringPrice() {
-    setPriceSyncBusy(true);setError("");setMessage("");
-    try {
-      const result=await request("/billing/payfast/update-amount","POST") as {recurring_amount:string;effective_for:string};
-      setMessage("PayFast confirmed the recurring amount update to "+money(result.recurring_amount)+". It applies to future recurring charges.");
+      const invoice=await request("/billing/eft/invoices","POST") as BillingInvoice;
+      setActiveInvoiceId(invoice.id);
+      setMessage("Your EFT invoice is ready. Use its unique reference when making payment.");
       await load();
-    } catch(err) {setError(err instanceof Error?err.message:"The recurring subscription amount could not be updated.");}
-    finally {setPriceSyncBusy(false);}
+      await showInstructions(invoice.id);
+    } catch(err) {setError(err instanceof Error?err.message:"An EFT invoice could not be issued.");}
+    finally {setBusy(false);}
   }
 
-  async function cancelSubscription() {
-    if(!window.confirm("Cancel future PayFast renewals for this business?")) return;
-    setCancelBusy(true);setError("");setMessage("");
+  async function showInstructions(invoiceId:string) {
+    setError("");setMessage("");setActiveInvoiceId(invoiceId);
     try {
-      const result=await request("/billing/payfast/cancel","POST") as {already_cancelled:boolean};
-      setMessage(result.already_cancelled?"This subscription was already cancelled.":"PayFast confirmed cancellation. Future renewals have been stopped.");
+      const details=await request("/billing/eft/invoices/"+invoiceId+"/instructions") as EFTInstructions;
+      setInstructions(details);
+    } catch(err) {
+      setInstructions(null);
+      setError(err instanceof Error?err.message:"EFT instructions are not available yet.");
+    }
+  }
+
+  async function uploadProof(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!activeInvoiceId||!proofFile) return;
+    setProofBusy(true);setError("");setMessage("");
+    try {
+      const upload=await request("/billing/eft/invoices/"+activeInvoiceId+"/proof-upload","POST",{
+        filename:proofFile.name,content_type:proofFile.type,size_bytes:proofFile.size,
+        customer_bank_reference:customerBankReference.trim()
+      }) as {submission_id:string;upload_url:string;fields:Record<string,string>;method:string};
+      const form=new FormData();
+      Object.entries(upload.fields).forEach(([key,value])=>form.append(key,value));
+      form.append("file",proofFile);
+      const storageResponse=await fetch(upload.upload_url,{method:"POST",body:form});
+      if(!storageResponse.ok) throw new Error("The proof file could not be uploaded to private storage. Please retry.");
+      await request("/billing/eft/proof-submissions/"+upload.submission_id+"/complete","POST");
+      setProofFile(null);setCustomerBankReference("");
+      setMessage("Proof uploaded securely. Your subscription will only activate after NexusAI verifies the cleared bank deposit.");
+      setInstructions(null);
       await load();
-    } catch(err) {setError(err instanceof Error?err.message:"The PayFast subscription could not be cancelled.");}
-    finally {setCancelBusy(false);}
+    } catch(err) {setError(err instanceof Error?err.message:"Proof of payment could not be submitted.");}
+    finally {setProofBusy(false);}
+  }
+
+  async function downloadProof(submissionId:string) {
+    const popup=window.open("about:blank","_blank");
+    setReviewBusy(submissionId);setError("");
+    try {
+      const result=await request("/billing/eft/admin/submissions/"+submissionId+"/proof-download","POST") as {download_url:string};
+      if(popup) popup.location.href=result.download_url;
+      else setError("Your browser blocked the proof window. Allow pop-ups and try again.");
+    } catch(err) {
+      popup?.close();
+      setError(err instanceof Error?err.message:"Proof could not be opened.");
+    } finally {setReviewBusy("");}
+  }
+
+  async function approveSettlement(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!reviewSubmissionId) return;
+    if(!window.confirm("Confirm that you personally matched this exact amount and bank reference to a cleared deposit in the NexusAI bank account? This will activate the subscription.")) return;
+    setReviewBusy(reviewSubmissionId);setError("");setMessage("");
+    try {
+      await request("/billing/eft/admin/submissions/"+reviewSubmissionId+"/approve","POST",{
+        bank_deposit_reference:depositReference.trim(),cleared_on:clearedOn,
+        amount_received:depositAmount.trim(),note:reviewNote.trim()||null
+      });
+      setMessage("Cleared EFT settlement recorded and subscription activated.");
+      setReviewSubmissionId("");setDepositReference("");setDepositAmount("");setReviewNote("");
+      await load();
+    } catch(err) {setError(err instanceof Error?err.message:"Settlement could not be verified.");}
+    finally {setReviewBusy("");}
+  }
+
+  async function rejectProof(submissionId:string) {
+    if(!rejectionReason.trim()) {setError("Enter a reason before rejecting a proof submission.");return;}
+    if(!window.confirm("Reject this proof of payment? The customer will need to submit a new proof.")) return;
+    setReviewBusy(submissionId);setError("");setMessage("");
+    try {
+      await request("/billing/eft/admin/submissions/"+submissionId+"/reject","POST",{reason:rejectionReason.trim()});
+      setMessage("Proof submission rejected with an audit note.");
+      setRejectionReason("");await load();
+    } catch(err) {setError(err instanceof Error?err.message:"Proof submission could not be rejected.");}
+    finally {setReviewBusy("");}
   }
 
   return <section className="billing-workspace" id="billing">
-    <div className="profile-centre-heading"><div><div className="eyebrow">VEXION SUBSCRIPTION</div><h2>POS-based pricing and subscription overview.</h2><p>Track registered tills, pay securely through PayFast and manage your recurring monthly price.</p></div><span className={"profile-status billing-status-"+(data?.payment_status||"loading")}>{data?.payment_status==="paid"?"Subscription active":data?.payment_status==="pending"?"Payment pending":data?.payment_status==="not_configured"?"Not subscribed":data?.payment_status==="cancelled"?"Subscription cancelled":data?.payment_status==="failed"?"Payment failed":"Loading"}</span></div>
-    {error&&<p className="finance-alert" role="alert">{error}</p>}{message&&<p className="finance-success" role="status">{message}</p>}
+    <div className="profile-centre-heading">
+      <div><div className="eyebrow">VEXION SUBSCRIPTION</div><h2>POS-based pricing and EFT subscription billing.</h2><p>Invoices are charged per active POS terminal. Payment is confirmed only after a cleared deposit is checked.</p></div>
+      <span className={"profile-status billing-status-"+(data?.payment_status||"loading")}>{data?.payment_status==="paid"?"Subscription active":data?.payment_status==="pending"?"Payment pending":data?.payment_status==="not_configured"?"Not subscribed":data?.payment_status==="cancelled"?"Subscription cancelled":data?.payment_status==="failed"?"Payment failed":"Loading"}</span>
+    </div>
+    {error&&<p className="finance-alert" role="alert">{error}</p>}
+    {message&&<p className="finance-success" role="status">{message}</p>}
     {loading?<p className="network-empty">Loading billing overview…</p>:data&&<>
       <div className="billing-stats">
         <article><span>Active registered POS</span><strong>{data.active_pos_terminals}</strong><small>{data.inactive_pos_terminals} inactive</small></article>
@@ -946,15 +1059,7 @@ function BillingWorkspace({session}:{session:AuthData}) {
         <article><span>Estimated monthly total</span><strong>{money(data.estimated_monthly_total)}</strong><small>Based on active registered POS</small></article>
         <article><span>Verified referrals</span><strong>{data.verified_direct_referrals} / 5</strong><small>{data.referral_discount_eligible?"Referral price unlocked":"Five paying referrals required"}</small></article>
       </div>
-      <div className="billing-price-note"><strong>Pricing rules</strong><span>R500 per active POS terminal each month. After five directly referred businesses have verified paid subscriptions, your rate becomes R399 per active POS terminal each month. The lower rate is applied to future recurring charges after PayFast confirms the update.</span></div>
-      <div className="billing-actions">
-        {data.payment_status==="paid"&&data.subscription_update_available&&<button type="button" className="network-primary-button" onClick={()=>void syncRecurringPrice()} disabled={priceSyncBusy}>{priceSyncBusy?"Updating PayFast…":"Apply current price to next recurring charge"}</button>}
-        {data.payment_status==="paid"&&data.cancel_available&&<button type="button" className="billing-cancel-button" onClick={()=>void cancelSubscription()} disabled={cancelBusy}>{cancelBusy?"Cancelling…":"Cancel subscription"}</button>}
-        {data.payment_status!=="paid"&&data.checkout_available&&<button type="button" className="network-primary-button" onClick={()=>void startCheckout()} disabled={checkoutBusy||data.active_pos_terminals<1}>{checkoutBusy?"Opening secure checkout…":data.payment_status==="pending"?"Retry secure checkout":"Subscribe securely with PayFast"}</button>}
-        {data.payment_status!=="paid"&&!data.checkout_available&&<span className="billing-setup-note">PayFast checkout is not enabled yet. The merchant account credentials must be configured before customers can pay.</span>}
-        {data.payment_status==="paid"&&data.subscription_price_out_of_sync&&!data.subscription_update_available&&<span className="billing-setup-note">Your recurring price needs updating, but PayFast API credentials are unavailable. The current provider amount has not been changed.</span>}
-        {data.payment_status==="paid"&&!data.subscription_price_out_of_sync&&<span className="billing-setup-note">Your recurring PayFast price is up to date.</span>}
-      </div>
+      <div className="billing-price-note"><strong>Pricing rules</strong><span>R800 per active POS terminal each month. After five directly referred businesses have verified paid subscriptions, your rate becomes R500 per active POS terminal each month.</span></div>
       <div className="billing-columns">
         <form className="finance-form" onSubmit={registerTerminal}>
           <div className="recruitment-card-heading"><div><span className="eyebrow">POS REGISTER</span><h3>Add a POS terminal</h3></div></div>
@@ -962,17 +1067,70 @@ function BillingWorkspace({session}:{session:AuthData}) {
           <label>Display name<input required minLength={2} maxLength={160} value={terminalName} onChange={e=>setTerminalName(e.target.value)} placeholder="e.g. Front counter"/></label>
           <label>Branch / location (optional)<input maxLength={160} value={branchName} onChange={e=>setBranchName(e.target.value)} placeholder="e.g. Durban branch"/></label>
           <button className="auth-submit" type="submit" disabled={busy}>{busy?"Registering…":"Register POS terminal"} <ArrowUpRight size={16}/></button>
-          <p className="finance-disclaimer">Only register genuine POS terminals belonging to this business. Connected POS feeds automatically add tills here when transactions include a till name and branch. Manual registration remains available for tills that have not reported yet.</p>
+          <p className="finance-disclaimer">Only register genuine POS terminals belonging to this business. Connected POS feeds automatically add tills when transaction data includes a till name and branch.</p>
         </form>
         <div className="billing-terminal-list">
           <div className="recruitment-card-heading"><div><span className="eyebrow">REGISTERED EQUIPMENT</span><h3>Your POS terminals</h3></div><button type="button" className="network-secondary-button" onClick={()=>void load()}>Refresh</button></div>
           {data.terminals.length===0?<p className="network-empty">No POS terminals registered yet. Add each genuine till to calculate your estimate.</p>:data.terminals.map(terminal=><article className="billing-terminal" key={terminal.id}>
-            <div><strong>{terminal.display_name}</strong><span>{terminal.branch_name?terminal.branch_name+" · ":""}{terminal.source==="connected_pos_feed"?"Detected from connected POS feed":"Manually registered"}</span></div>
-            <div className="billing-terminal-actions"><span className={"billing-terminal-status "+terminal.status}>{terminal.status}</span><button type="button" className="network-secondary-button" onClick={()=>void setTerminalStatus(terminal.id,terminal.status==="active"?"inactive":"active")}>{terminal.status==="active"?"Deactivate":"Activate"}</button></div>
+            <div><strong>{terminal.display_name}</strong><span>{terminal.branch_name?terminal.branch_name+" · ":""}{terminal.source==="connected_pos_feed"?"Detected from POS feed":"Manually registered"} · {terminal.external_terminal_id}</span></div>
+            <div><span className={"profile-status "+(terminal.status==="active"?"profile-status-active":"profile-status-inactive")}>{terminal.status}</span><button type="button" className="network-secondary-button" onClick={()=>void setTerminalStatus(terminal.id,terminal.status==="active"?"inactive":"active")}>{terminal.status==="active"?"Deactivate":"Activate"}</button></div>
           </article>)}
         </div>
       </div>
-      <div className="billing-payment-note"><strong>{data.payment_status==="paid"?"PayFast subscription verified":data.payment_status==="pending"?"Awaiting PayFast verification":"Payment and subscription status"}</strong><p>{data.notice}</p><span>Card details are entered only on PayFast. VEXION never stores card numbers or CVV data. A return from PayFast does not activate access; only a verified server notification does.</span></div>
+
+      <div className="billing-invoice-panel">
+        <div className="recruitment-card-heading"><div><span className="eyebrow">NEXUSAI EFT BILLING</span><h3>Your subscription invoices</h3></div><button type="button" className="network-primary-button" onClick={()=>void issueInvoice()} disabled={busy||!data.eft_available||data.active_pos_terminals<1}>{busy?"Preparing…":"Generate current invoice"}</button></div>
+        {invoices.length===0?<p className="network-empty">No subscription invoices yet. Generate an invoice when your POS terminals are ready.</p>:<div className="billing-invoice-list">{invoices.map(invoice=><article className="billing-invoice-row" key={invoice.id}>
+          <div><strong>{invoice.invoice_reference}</strong><span>{invoice.billing_period} · {invoice.terminal_count} POS terminal(s) · due {invoice.due_date}</span>{invoice.payment_submission&&<span>Proof status: {invoice.payment_submission.status.replaceAll("_"," ")}{invoice.payment_submission.review_note?" · "+invoice.payment_submission.review_note:""}</span>}</div>
+          <div><strong>{money(invoice.total_amount)}</strong><span className={"profile-status billing-status-"+(invoice.status==="paid"?"paid":"pending")}>{invoice.status}</span></div>
+          {invoice.status==="issued"&&<button type="button" className="network-secondary-button" onClick={()=>void showInstructions(invoice.id)}>{invoice.payment_submission?.status==="submitted"?"View payment details":"View EFT instructions"}</button>}
+        </article>)}</div>}
+      </div>
+
+      {activeInvoiceId&&instructions&&<div className="billing-invoice-panel">
+        <div className="recruitment-card-heading"><div><span className="eyebrow">PAY BY EFT</span><h3>Bank transfer instructions</h3></div></div>
+        <p>Use the exact reference below. Incorrect or missing references can delay matching your payment.</p>
+        <div className="billing-bank-details">
+          <div><span>Bank</span><strong>{instructions.bank_name}</strong></div>
+          <div><span>Account holder</span><strong>{instructions.account_holder}</strong></div>
+          <div><span>Account number</span><strong>{instructions.account_number}</strong></div>
+          <div><span>Account type</span><strong>{instructions.account_type}</strong></div>
+          <div><span>Branch code</span><strong>{instructions.branch_code}</strong></div>
+          <div><span>Amount</span><strong>{money(instructions.amount)}</strong></div>
+          <div><span>Payment reference</span><strong>{instructions.payment_reference}</strong></div>
+          <div><span>Due date</span><strong>{instructions.due_date}</strong></div>
+        </div>
+        <form className="finance-form" onSubmit={uploadProof}>
+          <h3>Submit proof of payment</h3>
+          <label>Bank reference shown on your payment<input required minLength={3} maxLength={100} value={customerBankReference} onChange={e=>setCustomerBankReference(e.target.value)} placeholder="Your bank's EFT reference"/></label>
+          <label>Proof of payment (PDF, PNG or JPG, max 10 MB)<input required type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={e=>setProofFile(e.target.files?.[0]||null)}/></label>
+          <button className="auth-submit" type="submit" disabled={proofBusy||!proofFile||!customerBankReference.trim()}>{proofBusy?"Uploading and scanning…":"Upload proof securely"} <ArrowUpRight size={16}/></button>
+          <p className="finance-disclaimer">Uploading proof does not activate your subscription. NexusAI must verify the cleared deposit in its bank account first.</p>
+        </form>
+      </div>}
+      {!data.eft_available&&<p className="billing-setup-note">EFT billing is not open yet. NexusAI must configure bank instructions, private proof storage and malware scanning before customers can generate invoices or submit proof.</p>}
+      <p className="finance-disclaimer">{data.notice}</p>
+
+      {isPlatformAdmin&&<div className="billing-invoice-panel">
+        <div className="recruitment-card-heading"><div><span className="eyebrow">NEXUSAI OPERATIONS</span><h3>EFT payment review queue</h3></div><button type="button" className="network-secondary-button" onClick={()=>void load()}>Refresh queue</button></div>
+        {adminQueue.length===0?<p className="network-empty">No proof submissions are awaiting review.</p>:adminQueue.map(item=><article className="billing-invoice-row" key={item.id}>
+          <div><strong>{item.proof_filename}</strong><span>Customer bank reference: {item.customer_bank_reference} · submitted {new Date(item.created_at).toLocaleString("en-ZA")}</span></div>
+          <button type="button" className="network-secondary-button" disabled={reviewBusy===item.id} onClick={()=>void downloadProof(item.id)}>Open proof</button>
+          <button type="button" className="billing-cancel-button" disabled={reviewBusy===item.id} onClick={()=>setReviewSubmissionId(reviewSubmissionId===item.id?"":item.id)}>Verify cleared deposit</button>
+          <div className="billing-admin-reject">
+            <input value={rejectionReason} onChange={e=>setRejectionReason(e.target.value)} placeholder="Reason if rejecting this proof"/>
+            <button type="button" className="network-secondary-button" disabled={reviewBusy===item.id||!rejectionReason.trim()} onClick={()=>void rejectProof(item.id)}>Reject</button>
+          </div>
+          {reviewSubmissionId===item.id&&<form className="finance-form" onSubmit={approveSettlement}>
+            <strong>Confirm cleared bank deposit</strong>
+            <label>Bank statement deposit reference<input required minLength={3} maxLength={100} value={depositReference} onChange={e=>setDepositReference(e.target.value)}/></label>
+            <div className="finance-form-row"><label>Cleared amount (ZAR)<input required type="number" min="0.01" step="0.01" value={depositAmount} onChange={e=>setDepositAmount(e.target.value)}/></label><label>Cleared date<input required type="date" value={clearedOn} onChange={e=>setClearedOn(e.target.value)}/></label></div>
+            <label>Review note (optional)<input maxLength={1000} value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/></label>
+            <button className="auth-submit" type="submit" disabled={reviewBusy===item.id}>{reviewBusy===item.id?"Verifying…":"Confirm cleared deposit and activate"}</button>
+          </form>}
+        </article>)}
+        <p className="finance-disclaimer">Only approve after independently matching the cleared deposit to the bank statement. The system records the operator, amount, date and bank reference.</p>
+      </div>}
     </>}
   </section>;
 }
@@ -1018,13 +1176,13 @@ function ReferralWorkspace({session}:{session:AuthData}) {
         <article><span>Businesses registered</span><strong>{data.registered_referrals}</strong><small>Direct referrals attributed to you</small></article>
         <article><span>Payments verified</span><strong>{data.payment_verified_referrals}</strong><small>Required to unlock the reward</small></article>
         <article><span>Still needed</span><strong>{data.remaining_to_qualify}</strong><small>Five paying businesses qualify</small></article>
-        <article><span>Your POS price</span><strong>R {data.discount_eligible?399:500}</strong><small>Per active POS terminal / month</small></article>
+        <article><span>Your POS price</span><strong>R {data.discount_eligible?500:800}</strong><small>Per active POS terminal / month</small></article>
       </div>
       <div className="finance-form">
         <h3>Your referral code</h3>
         <div className="finance-outstanding"><strong>{data.referral_code}</strong><button type="button" className="network-primary-button" onClick={()=>void copyLink()}>{copied?"Copied":"Copy referral link"}</button></div>
         <label>Share this link<input readOnly value={referralLink}/></label>
-        <p className="finance-disclaimer">Reward rule: refer five separate businesses that become paying VEXION customers. Once verified, your subscription price becomes R399 per POS terminal per month instead of R500. This is a single-level programme; there are no downline commissions.</p>
+        <p className="finance-disclaimer">Reward rule: refer five separate businesses that become paying VEXION customers. Once verified, your subscription price becomes R500 per POS terminal per month instead of R800. This is a single-level programme; there are no downline commissions.</p>
         <p className="finance-alert">{data.reward_terms.note}</p>
       </div>
       <div className="finance-report"><div className="recruitment-card-heading"><div><span className="eyebrow">YOUR REFERRALS</span><h3>Businesses you've introduced</h3></div><span className="module-count">{data.referrals.length} TOTAL</span></div>

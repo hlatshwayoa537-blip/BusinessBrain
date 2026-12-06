@@ -37,6 +37,19 @@ class Settings(BaseSettings):
     payfast_merchant_key: str = ""
     payfast_passphrase: str = ""
     payfast_sandbox: bool = True
+    # EFT bank details and operator allowlist are configured only as Render secrets/env vars.
+    billing_admin_user_ids: str = ""
+    eft_bank_name: str = ""
+    eft_account_holder: str = ""
+    eft_account_number: str = ""
+    eft_account_type: str = ""
+    eft_branch_code: str = ""
+    eft_payment_reference_prefix: str = "VEX"
+    eft_invoice_due_days: int = 7
+
+    @property
+    def platform_billing_admin_user_id_set(self) -> set[str]:
+        return {value.strip() for value in self.billing_admin_user_ids.split(",") if value.strip()}
 
     @field_validator("database_url", mode="before")
     @classmethod

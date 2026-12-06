@@ -1,0 +1,12 @@
+services:
+  - type: pserv
+    name: vexion-staging-clamav
+    runtime: image
+    image:
+      url: clamav/clamav:1.4
+    region: frankfurt
+    plan: 1c-2g
+    autoDeployTrigger: off
+    envVars:
+      - key: PORT
+        value: "3310"

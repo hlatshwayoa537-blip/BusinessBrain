@@ -224,15 +224,15 @@ def scan_object_with_clamav(key: str) -> None:
                 sock.sendall(struct.pack("!I", len(chunk)) + chunk)
             sock.sendall(struct.pack("!I", 0))
             response_bytes = bytearray()
-            while b"\n" not in response_bytes:
+            while bytes([0]) not in response_bytes:
                 chunk = sock.recv(1024)
                 if not chunk:
                     break
                 response_bytes.extend(chunk)
                 if len(response_bytes) > 4096:
                     break
-            complete_response = response_bytes.endswith(b"\n")
-            result = response_bytes.decode("utf-8", errors="replace").strip()
+            complete_response = response_bytes.endswith(bytes([0]))
+            result = response_bytes[:-1].decode("utf-8", errors="replace").strip() if complete_response else response_bytes.decode("utf-8", errors="replace").strip()
     except OSError as exc:
         raise HTTPException(status_code=503, detail="Malware scanning service is unavailable. The file remains quarantined.") from exc
     finally:

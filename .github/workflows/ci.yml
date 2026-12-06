@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
@@ -24,6 +24,47 @@ jobs:
         run: pytest
         env:
           APP_ENV: test
+
+
+  migration-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vexion
+          POSTGRES_PASSWORD: vexion
+          POSTGRES_DB: vexion_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vexion -d vexion_migration_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Upgrade the full schema on PostgreSQL
+        run: alembic upgrade head
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+psycopg://vexion:vexion@localhost:5432/vexion_migration_test
+      - name: Verify latest migration downgrade and re-upgrade
+        run: |
+          alembic downgrade -1
+          alembic upgrade head
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+psycopg://vexion:vexion@localhost:5432/vexion_migration_test
 
   frontend:
     runs-on: ubuntu-latest

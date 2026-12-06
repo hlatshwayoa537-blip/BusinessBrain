@@ -34,8 +34,9 @@ def test_cash_control_uses_latest_statement_running_balance_and_flags_stale(clie
     assert len(data["cash_accounts"]) == 1
     account = data["cash_accounts"][0]
     assert account["balance"] == "1500.00"
-    assert account["status"] == "available"
-    assert data["by_currency"]["ZAR"]["bank_cash_balance"] == "1500.00"
+    assert account["status"] == "stale"
+    assert data["by_currency"]["ZAR"]["bank_cash_balance"] is None
+    assert data["by_currency"]["ZAR"]["known_statement_balances"] == "1500.00"
 
 
 def test_cash_control_does_not_reuse_old_balance_when_latest_row_has_no_balance(client):
