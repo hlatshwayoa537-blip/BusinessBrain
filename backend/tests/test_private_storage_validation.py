@@ -135,9 +135,9 @@ class FakeClamSocket:
 @pytest.mark.parametrize(
     ("replies", "expected_status"),
     [
-        ([b"stream: ", b"OK\n"], None),
-        ([b"stream: Eicar-Test-Signature FOUND\n"], 422),
-        ([b"NOT OK\n"], 503),
+        ([b"stream: ", b"OK" + bytes([0])], None),
+        ([b"stream: Eicar-Test-Signature FOUND" + bytes([0])], 422),
+        ([b"NOT OK" + bytes([0])], 503),
         ([b""], 503),
         ([b"stream: OK"], 503),
     ],
