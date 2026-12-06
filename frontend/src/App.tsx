@@ -1004,12 +1004,16 @@ function BillingWorkspace({session}:{session:AuthData}) {
   }
 
   async function downloadProof(submissionId:string) {
+    const popup=window.open("about:blank","_blank");
     setReviewBusy(submissionId);setError("");
     try {
       const result=await request("/billing/eft/admin/submissions/"+submissionId+"/proof-download","POST") as {download_url:string};
-      window.open(result.download_url,"_blank","noopener,noreferrer");
-    } catch(err) {setError(err instanceof Error?err.message:"Proof could not be opened.");}
-    finally {setReviewBusy("");}
+      if(popup) popup.location.href=result.download_url;
+      else setError("Your browser blocked the proof window. Allow pop-ups and try again.");
+    } catch(err) {
+      popup?.close();
+      setError(err instanceof Error?err.message:"Proof could not be opened.");
+    } finally {setReviewBusy("");}
   }
 
   async function approveSettlement(event:FormEvent<HTMLFormElement>) {
