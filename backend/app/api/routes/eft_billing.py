@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -138,11 +138,7 @@ def issue_invoice(user: User = Depends(get_current_user), db: Session = Depends(
     if terminal_count < 1:
         raise HTTPException(status_code=409, detail="Register or discover at least one active POS terminal before requesting an invoice.")
 
-    verified_referrals = db.scalar(select(BusinessReferral.id).where(
-        BusinessReferral.referrer_business_id == business_id,
-        BusinessReferral.status == "payment_verified",
-    ).limit(5))
-    referral_count = db.scalar(select(__import__("sqlalchemy").func.count(BusinessReferral.id)).where(
+    referral_count = db.scalar(select(func.count(BusinessReferral.id)).where(
         BusinessReferral.referrer_business_id == business_id,
         BusinessReferral.status == "payment_verified",
     )) or 0
