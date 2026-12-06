@@ -1,0 +1,95 @@
+# VEXION Release Candidate Gate
+
+This checklist defines the evidence required before VEXION can be called a release candidate. A polished dashboard is not release evidence.
+
+## Release rules
+
+- Work on a feature branch and review through a pull request.
+- Do not merge or deploy until the required checks pass and the release owner approves.
+- Do not use fabricated transactions, balances, customer activity, POS connections, payment receipts, or performance metrics.
+- A successful automated test suite is necessary but does not prove a live third-party integration works.
+- Preserve historical payment records during payment-provider changes.
+
+## Gate 1 — Build, tests, and migrations
+
+- [ ] Backend unit and API tests pass on the exact release commit.
+- [ ] Frontend production build and lint/type checks pass on the exact release commit.
+- [ ] Database migrations upgrade a clean database and a representative existing database.
+- [ ] Migration rollback/recovery approach is documented for destructive or data-shaping changes.
+- [ ] No secrets, credentials, private bank details, or customer data are committed to source control.
+- [ ] Dependency and static security checks have no unresolved release-blocking findings.
+
+## Gate 2 — Authentication, authorisation, and tenant isolation
+
+- [ ] Registration, login, logout/token revocation, password reset, and workspace switching are tested.
+- [ ] Every business-owned read and write is scoped to the active business.
+- [ ] Owner, admin, manager, staff, and employee permissions are tested against allowed and denied actions.
+- [ ] Platform-operator permissions are separate from business membership roles.
+- [ ] No business user can grant themselves platform-operator privileges.
+- [ ] Sensitive files and download links are private, short-lived, and tenant-scoped.
+- [ ] Security-sensitive actions create auditable events without logging secrets.
+
+## Gate 3 — POS data integrity
+
+- [ ] Each supported POS adapter has a named provider, documented contract, and provider-specific tests.
+- [ ] Webhook/API authentication, signature verification, replay protection, and idempotency are tested.
+- [ ] Duplicate, delayed, out-of-order, malformed, and partial transaction feeds are handled safely.
+- [ ] Amounts use decimal arithmetic and currency is explicit.
+- [ ] Terminal discovery only uses real, tenant-owned transaction data.
+- [ ] Manual terminal registration is clearly distinguished from a verified live POS connection.
+- [ ] A real provider sandbox or customer-authorised test feed has passed end-to-end validation.
+- [ ] Unsupported providers are not marketed as integrated.
+
+## Gate 4 — Finance, reporting, and reconciliation
+
+- [ ] Income, expenses, cash flow, profit/loss, tax-related reports, and inventory figures reconcile to their source records.
+- [ ] Date ranges, timezone boundaries, refunds, reversals, discounts, tax, and multiple currencies are tested where supported.
+- [ ] Empty or incomplete datasets are shown as unavailable/zero only when semantically correct, never filled with sample figures.
+- [ ] Reports identify their data source, currency, period, and any limitations.
+- [ ] Import/export and reconciliation paths are tested against representative files and edge cases.
+
+## Gate 5 — Subscription billing and EFT (release blocker)
+
+- [ ] New customer payment journeys use EFT only; PayFast checkout, recurring updates, and cancellation are not offered.
+- [ ] Historical PayFast payment and charge records remain preserved for audit.
+- [ ] Subscription invoices are calculated per active POS terminal using the approved ZAR prices: R800 standard and R500 only after five payment-verified referrals.
+- [ ] Invoice references are unique and linked to the correct business, invoice, amount, and billing period.
+- [ ] Bank instructions are served only to authenticated customers with an unpaid invoice.
+- [ ] Proof of payment is private, tenant-scoped, type/size validated, malware-scanned, and never treated as proof of cleared funds.
+- [ ] Only a separately authorised NexusAI platform billing operator can review and approve/reject a submission.
+- [ ] A business owner or administrator cannot approve their own payment.
+- [ ] Approval requires matching a cleared bank deposit; approval is idempotent and protected against duplicate settlement.
+- [ ] Subscription activation/renewal happens only after verified settlement, never on proof upload.
+- [ ] Every issue, upload, review, rejection, settlement, and activation is auditable.
+- [ ] Underpayment, overpayment, duplicate reference, reversed payment, late payment, and disputed payment paths are defined and tested.
+- [ ] Customer billing history and admin review queues are tenant-safe and permission-tested.
+
+## Gate 6 — Frontend/API contract
+
+- [ ] Every visible action is connected to a documented backend operation or is explicitly disabled with an explanation.
+- [ ] Loading, empty, error, retry, and permission-denied states are implemented.
+- [ ] No UI implies that an action succeeded before the API confirms it.
+- [ ] The deployed frontend points to the intended API environment and uses the supported authentication flow.
+- [ ] Base44 preview/published UI and GitHub source are compared; sync is proven rather than assumed.
+
+## Gate 7 — Operations and live validation
+
+- [ ] Health/readiness checks distinguish process health from database and dependency readiness.
+- [ ] Logs contain request correlation and safe diagnostics, not credentials or sensitive financial data.
+- [ ] Backups, restore procedure, retention, alerting, and incident ownership are documented and tested.
+- [ ] Production environment variables and external storage/scanning dependencies are verified without exposing their values.
+- [ ] A real business pilot is run with written authorisation, real POS data, and an agreed support/rollback plan.
+- [ ] POPIA/privacy notices, data-processing roles, retention, access controls, and customer support process are reviewed before onboarding live customer data.
+
+## Current known blockers (6 December 2026)
+
+- The current billing router still exposes PayFast checkout, recurring amount update, cancellation, and ITN processing. EFT-only billing is not implemented yet.
+- The current model has business membership roles and PayFast-specific payment records; a separate platform billing-operator authorisation and EFT ledger/review workflow still need to be implemented.
+- Existing private evidence storage includes upload quarantine and malware scanning, but its suitability and configuration for billing evidence must be verified before reuse.
+- The repository supports generic POS ingestion/import paths, but no named POS provider has been confirmed as production-certified for VEXION.
+- The Base44 UI is not proven to be synchronised with the GitHub branch, and new EFT screens/API calls are not yet wired.
+- Passing CI does not establish live POS, bank settlement, private storage, email, or production migration readiness.
+
+## Release decision
+
+A release candidate may be declared only when all release-blocking items above have evidence attached to the exact candidate commit. External integrations that cannot yet be validated must be explicitly marked as pilot-only or unavailable, not represented as production-ready.
