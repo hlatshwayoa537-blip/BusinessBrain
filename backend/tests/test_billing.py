@@ -31,7 +31,7 @@ def test_billing_starts_inactive_and_prices_each_registered_pos_terminal(client)
     assert body["estimated_monthly_total"] == "2400.00"
     assert body["subscription_status"] == "not_started"
     assert body["payment_status"] == "not_configured"
-    assert "no payment has been collected" in body["notice"]
+    assert "Uploading proof does not activate a subscription" in body["notice"]
 
 
 def test_inactive_terminal_is_not_counted_and_duplicate_terminal_is_rejected(client):
