@@ -231,3 +231,97 @@ def test_platform_billing_operator_cannot_approve_own_business_payment(client, m
         },
     )
     assert denied.status_code == 403
+
+
+def test_infected_payment_proof_is_rejected_and_never_promoted(client, monkeypatch):
+    from fastapi import HTTPException
+    from app.core.config import settings
+    import app.api.routes.eft_billing as eft_routes
+
+    owner_headers = register_owner(client, "eft-infected-proof@example.com")
+    configure_eft_settings(monkeypatch, settings)
+    add_terminal(client, owner_headers, "INFECTED-PROOF-POS")
+    invoice = client.post("/api/v1/billing/eft/invoices", headers=owner_headers).json()
+
+    monkeypatch.setattr(eft_routes, "presigned_upload", lambda *_args, **_kwargs: {
+        "url": "https://private-storage.invalid", "fields": {"key": "test"}, "expires_in": 300
+    })
+    monkeypatch.setattr(eft_routes, "object_head", lambda _key: {
+        "ContentLength": 20, "ContentType": "application/pdf"
+    })
+    monkeypatch.setattr(eft_routes, "validate_object_content", lambda *_args, **_kwargs: None)
+    deleted = []
+    promoted = []
+    monkeypatch.setattr(eft_routes, "delete_object", lambda key: deleted.append(key))
+    monkeypatch.setattr(eft_routes, "promote_clean_object", lambda *args: promoted.append(args))
+
+    def infected_scan(_key):
+        raise HTTPException(status_code=422, detail="The uploaded file failed the malware scan and cannot be shared.")
+
+    monkeypatch.setattr(eft_routes, "scan_object_with_clamav", infected_scan)
+    upload = client.post(
+        f"/api/v1/billing/eft/invoices/{invoice['id']}/proof-upload",
+        headers=owner_headers,
+        json={
+            "filename": "infected.pdf", "content_type": "application/pdf",
+            "size_bytes": 20, "customer_bank_reference": "INFECTED-REF-001",
+        },
+    )
+    assert upload.status_code == 201
+    submission_id = upload.json()["submission_id"]
+    complete = client.post(
+        f"/api/v1/billing/eft/proof-submissions/{submission_id}/complete",
+        headers=owner_headers,
+    )
+    assert complete.status_code == 422
+    assert promoted == []
+    assert len(deleted) == 1
+    history = client.get("/api/v1/billing/eft/invoices", headers=owner_headers).json()
+    assert history[0]["payment_submission"]["status"] == "rejected"
+
+
+def test_scanner_outage_keeps_proof_quarantined_for_safe_retry(client, monkeypatch):
+    from fastapi import HTTPException
+    from app.core.config import settings
+    import app.api.routes.eft_billing as eft_routes
+
+    owner_headers = register_owner(client, "eft-scanner-outage@example.com")
+    configure_eft_settings(monkeypatch, settings)
+    add_terminal(client, owner_headers, "SCANNER-OUTAGE-POS")
+    invoice = client.post("/api/v1/billing/eft/invoices", headers=owner_headers).json()
+
+    monkeypatch.setattr(eft_routes, "presigned_upload", lambda *_args, **_kwargs: {
+        "url": "https://private-storage.invalid", "fields": {"key": "test"}, "expires_in": 300
+    })
+    monkeypatch.setattr(eft_routes, "object_head", lambda _key: {
+        "ContentLength": 20, "ContentType": "application/pdf"
+    })
+    monkeypatch.setattr(eft_routes, "validate_object_content", lambda *_args, **_kwargs: None)
+    deleted = []
+    promoted = []
+    monkeypatch.setattr(eft_routes, "delete_object", lambda key: deleted.append(key))
+    monkeypatch.setattr(eft_routes, "promote_clean_object", lambda *args: promoted.append(args))
+
+    def unavailable_scan(_key):
+        raise HTTPException(status_code=503, detail="Malware scanner unavailable.")
+
+    monkeypatch.setattr(eft_routes, "scan_object_with_clamav", unavailable_scan)
+    upload = client.post(
+        f"/api/v1/billing/eft/invoices/{invoice['id']}/proof-upload",
+        headers=owner_headers,
+        json={
+            "filename": "proof.pdf", "content_type": "application/pdf",
+            "size_bytes": 20, "customer_bank_reference": "SCANNER-REF-001",
+        },
+    )
+    assert upload.status_code == 201
+    submission_id = upload.json()["submission_id"]
+    complete = client.post(
+        f"/api/v1/billing/eft/proof-submissions/{submission_id}/complete",
+        headers=owner_headers,
+    )
+    assert complete.status_code == 503
+    assert promoted == []
+    assert deleted == []
+    history = client.get("/api/v1/billing/eft/invoices", headers=owner_headers).json()
+    assert history[0]["payment_submission"]["status"] == "upload_pending"
