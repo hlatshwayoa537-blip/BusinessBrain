@@ -22,7 +22,7 @@ from app.services.payfast import build_subscription_checkout, cancel_recurring_s
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 STANDARD_PRICE = Decimal("800.00")
-REFERRAL_PRICE = Decimal("399.00")
+REFERRAL_PRICE = Decimal("500.00")
 
 
 def current_business(user: User, db: Session) -> tuple[Membership, str]:
