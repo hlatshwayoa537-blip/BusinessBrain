@@ -104,6 +104,8 @@ def _submission_payload(row: EFTPaymentSubmission) -> dict:
 
 
 def _bank_details() -> dict:
+    if not all([settings.s3_bucket, settings.s3_access_key_id, settings.s3_secret_access_key, settings.clamav_host]):
+        raise HTTPException(status_code=503, detail="Private proof storage and malware scanning are not configured by NexusAI.")
     fields = {
         "bank_name": settings.eft_bank_name.strip(),
         "account_holder": settings.eft_account_holder.strip(),
@@ -137,6 +139,7 @@ def issue_invoice(user: User = Depends(get_current_user), db: Session = Depends(
     terminal_count = len(terminals)
     if terminal_count < 1:
         raise HTTPException(status_code=409, detail="Register or discover at least one active POS terminal before requesting an invoice.")
+    _bank_details()
 
     referral_count = db.scalar(select(func.count(BusinessReferral.id)).where(
         BusinessReferral.referrer_business_id == business_id,
