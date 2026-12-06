@@ -63,7 +63,7 @@ def configure_scanner(monkeypatch, data: bytes, response: bytes):
 
 def test_clamav_instream_accepts_only_explicit_clean_verdict(monkeypatch):
     data = b"verified-payment-proof-bytes"
-    fake_s3, fake_socket = configure_scanner(monkeypatch, data, b"stream: OK\\n")
+    fake_s3, fake_socket = configure_scanner(monkeypatch, data, b"stream: OK" + bytes([10]))
 
     private_storage.scan_object_with_clamav("quarantine/test-proof")
 
@@ -75,8 +75,8 @@ def test_clamav_instream_accepts_only_explicit_clean_verdict(monkeypatch):
 
 def test_clamav_instream_rejects_eicar_signature(monkeypatch):
     # EICAR is a harmless industry-standard antivirus test signature, not malware.
-    eicar = (b"X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
-    fake_s3, fake_socket = configure_scanner(monkeypatch, eicar, b"stream: Eicar-Signature FOUND\\n")
+    eicar = b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+    fake_s3, fake_socket = configure_scanner(monkeypatch, eicar, b"stream: Eicar-Signature FOUND" + bytes([10]))
 
     with pytest.raises(HTTPException) as error:
         private_storage.scan_object_with_clamav("quarantine/eicar-test")
