@@ -94,13 +94,13 @@ This checklist defines the evidence required before VEXION can be called a relea
 
 ## Current known blockers (6 December 2026)
 
-- EFT API, ledger and repository React customer/admin UI are implemented on the development branch. Invoice issuance is fail-closed until all EFT dependencies are configured. Production EFT configuration is not set; the Render API environment currently has no `BILLING_ADMIN_USER_IDS`, `EFT_*`, `S3_*` or `CLAMAV_HOST` keys.
+- EFT API, ledger and repository React customer/admin UI are implemented on the development branch. Invoice issuance is fail-closed until all EFT dependencies are configured. Production EFT configuration is not set; the production Render API has no `BILLING_ADMIN_USER_IDS`, `EFT_*`, `S3_*` or `CLAMAV_HOST` keys. A private Neon Object Storage bucket and scoped storage credential have been created for the separate VEXION staging branch, and its S3 settings have been saved to the staging Render API; the staging deploy is still in progress. ClamAV is not configured, and storage upload/scan has not yet passed an end-to-end staging test.
 - Historical PayFast models remain for audit. EFT invoices, submissions, settlements and audit events now have separate models and a migration; production migration validation remains outstanding.
 - EFT proof uploads reuse the existing private quarantine and malware-scanning service; live S3-compatible storage and ClamAV configuration still need validation.
 - The repository supports generic POS ingestion/import paths, but no named POS provider has been confirmed as production-certified for VEXION.
 - Render deployment path is confirmed: `businessbrain-web` (static site) and `businessbrain-api` both build from this repository's `main` branch and auto-deploy on new commits. The live deploys still point to commit `760a002`; this feature branch has not been deployed.
 - The published Base44 app (`vexion-next-core.base44.app`) is a separate surface and is not proven to be synchronised with the GitHub/Render frontend.
-- Latest CI evidence: 174 backend tests pass; frontend production build and npm audit pass; PostgreSQL 16 full migration upgrade plus latest migration downgrade/re-upgrade pass.
+- Latest CI evidence: 175 backend tests pass; frontend production build and npm audit pass; PostgreSQL 16 full migration upgrade plus latest migration downgrade/re-upgrade pass.
 - Passing CI does not establish live POS, bank settlement, private storage, email, or production migration readiness.
 
 ## Release decision
