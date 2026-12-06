@@ -28,7 +28,7 @@ def test_billing_starts_inactive_and_prices_each_registered_pos_terminal(client)
     body = overview.json()
     assert body["active_pos_terminals"] == 3
     assert body["unit_price_per_pos_month"] == "800.00"
-    assert body["estimated_monthly_total"] == "1800.00"
+    assert body["estimated_monthly_total"] == "2400.00"
     assert body["subscription_status"] == "not_started"
     assert body["payment_status"] == "not_configured"
     assert "no payment has been collected" in body["notice"]
@@ -604,7 +604,7 @@ def test_billing_overview_preserves_provider_synced_recurring_amount(client, mon
     })
     overview = client.get("/api/v1/billing/me", headers=headers).json()
     assert overview["active_pos_terminals"] == 2
-    assert overview["estimated_monthly_total"] == "1000.00"
+    assert overview["estimated_monthly_total"] == "1600.00"
     assert overview["subscription_price_out_of_sync"] is True
     assert overview["subscription_update_available"] is True
 
