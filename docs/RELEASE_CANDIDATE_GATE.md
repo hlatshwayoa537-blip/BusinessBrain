@@ -14,8 +14,10 @@ This checklist defines the evidence required before VEXION can be called a relea
 
 - [ ] Backend unit and API tests pass on the exact release commit.
 - [ ] Frontend production build and lint/type checks pass on the exact release commit.
-- [ ] Database migrations upgrade a clean database and a representative existing database.
-- [ ] Migration rollback/recovery approach is documented for destructive or data-shaping changes.
+- [x] Full Alembic migration chain upgrades a clean PostgreSQL 16 database in CI; the latest migration also passes downgrade and re-upgrade.
+- [ ] Upgrade a representative production-like existing database and validate backup/restore and recovery.
+- [x] The latest EFT migration has a tested downgrade path in CI.
+- [ ] Document and test full production rollback/recovery for data-bearing environments.
 - [ ] No secrets, credentials, private bank details, or customer data are committed to source control.
 - [ ] Dependency and static security checks have no unresolved release-blocking findings.
 
@@ -95,6 +97,7 @@ This checklist defines the evidence required before VEXION can be called a relea
 - EFT proof uploads reuse the existing private quarantine and malware-scanning service; live S3-compatible storage and ClamAV configuration still need validation.
 - The repository supports generic POS ingestion/import paths, but no named POS provider has been confirmed as production-certified for VEXION.
 - The Base44 UI is not proven to be synchronised with the GitHub branch, and EFT screens/API calls are not yet wired.
+- Latest CI evidence: 174 backend tests pass; frontend production build and npm audit pass; PostgreSQL 16 full migration upgrade plus latest migration downgrade/re-upgrade pass.
 - Passing CI does not establish live POS, bank settlement, private storage, email, or production migration readiness.
 
 ## Release decision
