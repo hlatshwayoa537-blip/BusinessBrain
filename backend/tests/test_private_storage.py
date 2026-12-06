@@ -67,7 +67,7 @@ def test_clamav_instream_accepts_only_explicit_clean_verdict(monkeypatch):
 
     private_storage.scan_object_with_clamav("quarantine/test-proof")
 
-    expected = b"zINSTREAM\\0" + struct.pack("!I", len(data)) + data + struct.pack("!I", 0)
+    expected = b"zINSTREAM" + bytes([0]) + struct.pack("!I", len(data)) + data + struct.pack("!I", 0)
     assert bytes(fake_socket.sent) == expected
     assert fake_socket.timeout == 5
     assert fake_s3.body.closed is True
@@ -82,7 +82,7 @@ def test_clamav_instream_rejects_eicar_signature(monkeypatch):
         private_storage.scan_object_with_clamav("quarantine/eicar-test")
 
     assert error.value.status_code == 422
-    assert bytes(fake_socket.sent).startswith(b"zINSTREAM\\0")
+    assert bytes(fake_socket.sent).startswith(b"zINSTREAM" + bytes([0]))
     assert fake_s3.body.closed is True
 
 
