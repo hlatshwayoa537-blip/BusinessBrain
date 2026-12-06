@@ -17,7 +17,23 @@ def add_terminal(client, headers, terminal_id="EFT-POS-01"):
     return response.json()
 
 
-def test_eft_invoice_is_per_active_terminal_and_idempotent_for_period(client):
+
+
+def configure_eft_settings(monkeypatch, settings):
+    monkeypatch.setattr(settings, "eft_bank_name", "Test Bank")
+    monkeypatch.setattr(settings, "eft_account_holder", "NexusAI Test")
+    monkeypatch.setattr(settings, "eft_account_number", "0000000000")
+    monkeypatch.setattr(settings, "eft_account_type", "Business")
+    monkeypatch.setattr(settings, "eft_branch_code", "000000")
+    monkeypatch.setattr(settings, "s3_bucket", "private-test-bucket")
+    monkeypatch.setattr(settings, "s3_access_key_id", "test-access-key")
+    monkeypatch.setattr(settings, "s3_secret_access_key", "test-secret-key")
+    monkeypatch.setattr(settings, "clamav_host", "clamav.test.internal")
+
+
+def test_eft_invoice_is_per_active_terminal_and_idempotent_for_period(client, monkeypatch):
+    from app.core.config import settings
+    configure_eft_settings(monkeypatch, settings)
     headers = register_owner(client, "eft-invoice-owner@example.com")
     add_terminal(client, headers, "EFT-POS-01")
     add_terminal(client, headers, "EFT-POS-02")
@@ -51,20 +67,18 @@ def test_eft_bank_instructions_are_private_and_fail_closed_until_configured(clie
 
     headers = register_owner(client, "eft-bank-details@example.com")
     add_terminal(client, headers)
-    invoice = client.post("/api/v1/billing/eft/invoices", headers=headers).json()
+    unavailable = client.post("/api/v1/billing/eft/invoices", headers=headers)
+    assert unavailable.status_code == 503
 
-    monkeypatch.setattr(settings, "eft_bank_name", "")
+    configure_eft_settings(monkeypatch, settings)
+    invoice = client.post("/api/v1/billing/eft/invoices", headers=headers).json()
+    monkeypatch.setattr(settings, "s3_bucket", "")
     unavailable = client.get(
         f"/api/v1/billing/eft/invoices/{invoice['id']}/instructions",
         headers=headers,
     )
     assert unavailable.status_code == 503
-
-    monkeypatch.setattr(settings, "eft_bank_name", "Test Bank")
-    monkeypatch.setattr(settings, "eft_account_holder", "NexusAI Test")
-    monkeypatch.setattr(settings, "eft_account_number", "0000000000")
-    monkeypatch.setattr(settings, "eft_account_type", "Business")
-    monkeypatch.setattr(settings, "eft_branch_code", "000000")
+    configure_eft_settings(monkeypatch, settings)
     instructions = client.get(
         f"/api/v1/billing/eft/invoices/{invoice['id']}/instructions",
         headers=headers,
@@ -102,14 +116,10 @@ def test_eft_proof_does_not_activate_subscription_until_cleared_deposit_is_verif
     import app.api.routes.eft_billing as eft_routes
 
     owner_headers = register_owner(client, "eft-paying-owner@example.com")
+    configure_eft_settings(monkeypatch, settings)
     add_terminal(client, owner_headers)
     invoice = client.post("/api/v1/billing/eft/invoices", headers=owner_headers).json()
 
-    monkeypatch.setattr(settings, "eft_bank_name", "Test Bank")
-    monkeypatch.setattr(settings, "eft_account_holder", "NexusAI Test")
-    monkeypatch.setattr(settings, "eft_account_number", "0000000000")
-    monkeypatch.setattr(settings, "eft_account_type", "Business")
-    monkeypatch.setattr(settings, "eft_branch_code", "000000")
     monkeypatch.setattr(eft_routes, "presigned_upload", lambda *_args, **_kwargs: {
         "url": "https://private-storage.invalid", "fields": {"key": "test"}, "expires_in": 300
     })
@@ -183,6 +193,7 @@ def test_platform_billing_operator_cannot_approve_own_business_payment(client, m
     headers = register_owner(client, "same-business-billing-admin@example.com")
     operator_user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
     monkeypatch.setattr(settings, "billing_admin_user_ids", operator_user_id)
+    configure_eft_settings(monkeypatch, settings)
     add_terminal(client, headers, "SELF-APPROVAL-POS")
     invoice = client.post("/api/v1/billing/eft/invoices", headers=headers).json()
 
