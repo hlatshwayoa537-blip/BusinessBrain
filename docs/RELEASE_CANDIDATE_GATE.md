@@ -24,7 +24,7 @@ This checklist defines the evidence required before VEXION can be called a relea
 - [ ] Registration, login, logout/token revocation, password reset, and workspace switching are tested.
 - [ ] Every business-owned read and write is scoped to the active business.
 - [ ] Owner, admin, manager, staff, and employee permissions are tested against allowed and denied actions.
-- [ ] Platform-operator permissions are separate from business membership roles.
+- [ ] Platform-operator permissions are separate from business membership roles and use an explicit user-ID allowlist (not a self-claimable business role or unverified email address).
 - [ ] No business user can grant themselves platform-operator privileges.
 - [ ] Sensitive files and download links are private, short-lived, and tenant-scoped.
 - [ ] Security-sensitive actions create auditable events without logging secrets.
@@ -54,7 +54,7 @@ This checklist defines the evidence required before VEXION can be called a relea
 - [x] EFT backend invoice, bank-instruction, proof-upload, proof-completion, operator review and settlement endpoints are implemented on the development branch.
 - [x] Proof upload is quarantined, content-validated and malware-scanned before it becomes reviewable; upload alone never activates service.
 - [x] Platform billing-operator email allowlist is separate from business membership roles and fails closed when unset.
-- [ ] Configure the operator allowlist and bank instructions in Render private environment variables and validate them in a non-production environment.
+- [ ] Configure `BILLING_ADMIN_USER_IDS` and bank instructions in Render private environment variables and validate them in a non-production environment.
 - [ ] Wire and test the actual customer/admin UI against the EFT endpoints.
 - [ ] Historical PayFast payment and charge records remain preserved for audit.
 - [ ] Subscription invoices are calculated per active POS terminal using the approved ZAR prices: R800 standard and R500 only after five payment-verified referrals.
