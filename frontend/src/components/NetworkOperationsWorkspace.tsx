@@ -7,7 +7,6 @@ type Review = { id:string; business_id:string; business_name:string|null; legal_
 type Dispute = { id:string; order_id:string|null; booking_id:string|null; reason:string; status:string; description:string; created_at:string };
 type ActivityRow = { id:string; reference:string; status:string; currency:string; total_amount:string; created_at?:string; scheduled_start_at?:string };
 type Overview = { counts:Counts; supplier_reviews:Review[]; listing_reviews:Review[]; open_disputes:Dispute[]; recent_orders:ActivityRow[]; recent_bookings:ActivityRow[]; payment_status:string; financial_note:string };
-const emptyCounts:Counts={businesses:0,supplier_profiles:0,suppliers_pending:0,suppliers_verified:0,listings_pending:0,listings_published:0,requests_open:0,orders_active:0,bookings_active:0,disputes_open:0};
 const date=(value?:string|null)=>value?new Date(value).toLocaleString("en-ZA",{dateStyle:"medium",timeStyle:"short"}):"—";
 const money=(currency:string,value:string)=>currency+" "+Number(value).toLocaleString("en-ZA",{minimumFractionDigits:2,maximumFractionDigits:2});
 const label=(value:string)=>value.replaceAll("_"," ");
