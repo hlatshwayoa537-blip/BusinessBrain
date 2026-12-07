@@ -1036,3 +1036,123 @@ class NetworkBooking(Base):
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class NetworkPaymentMerchant(Base):
+    """Stitch-provisioned marketplace merchant mapping; never stores bank credentials."""
+    __tablename__ = "network_payment_merchants"
+    __table_args__ = (
+        UniqueConstraint("business_id", "provider", name="uq_network_payment_merchants_business_provider"),
+        UniqueConstraint("provider", "external_merchant_id", name="uq_network_payment_merchants_external_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(24), nullable=False, default="stitch")
+    external_merchant_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    provider_merchant_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    onboarding_status: Mapped[str] = mapped_column(String(24), nullable=False, default="not_submitted", index=True)
+    settlement_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class NetworkPaymentIntent(Base):
+    __tablename__ = "network_payment_intents"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_network_payment_intents_order"),
+        UniqueConstraint("booking_id", name="uq_network_payment_intents_booking"),
+        UniqueConstraint("merchant_reference", name="uq_network_payment_intents_merchant_reference"),
+        UniqueConstraint("idempotency_key", name="uq_network_payment_intents_idempotency_key"),
+        UniqueConstraint("provider_payment_id", name="uq_network_payment_intents_provider_payment_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    order_id: Mapped[str | None] = mapped_column(ForeignKey("network_orders.id", ondelete="RESTRICT"), nullable=True)
+    booking_id: Mapped[str | None] = mapped_column(ForeignKey("network_bookings.id", ondelete="RESTRICT"), nullable=True)
+    assessment_id: Mapped[str] = mapped_column(ForeignKey("network_commission_assessments.id", ondelete="RESTRICT"), nullable=False, index=True)
+    buyer_business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    supplier_business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(24), nullable=False, default="stitch")
+    provider_payment_id: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    merchant_reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="created", index=True)
+    checkout_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    provider_merchant_reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class NetworkPaymentEvent(Base):
+    __tablename__ = "network_payment_events"
+    __table_args__ = (UniqueConstraint("provider", "provider_event_id", name="uq_network_payment_events_provider_event"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    payment_intent_id: Mapped[str | None] = mapped_column(ForeignKey("network_payment_intents.id", ondelete="SET NULL"), nullable=True, index=True)
+    provider: Mapped[str] = mapped_column(String(24), nullable=False, default="stitch")
+    provider_event_id: Mapped[str] = mapped_column(String(180), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+    signature_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    processing_status: Mapped[str] = mapped_column(String(24), nullable=False, default="received", index=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class NetworkLedgerEntry(Base):
+    """Immutable double-entry posting; corrections are new reversing entries."""
+    __tablename__ = "network_ledger_entries"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_network_ledger_entries_idempotency_key"),
+        Index("ix_network_ledger_entries_payment_account", "payment_intent_id", "account_code"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    payment_intent_id: Mapped[str] = mapped_column(ForeignKey("network_payment_intents.id", ondelete="RESTRICT"), nullable=False, index=True)
+    assessment_id: Mapped[str] = mapped_column(ForeignKey("network_commission_assessments.id", ondelete="RESTRICT"), nullable=False, index=True)
+    business_id: Mapped[str | None] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=True, index=True)
+    account_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    entry_side: Mapped[str] = mapped_column(String(6), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    reversal_of_entry_id: Mapped[str | None] = mapped_column(ForeignKey("network_ledger_entries.id", ondelete="RESTRICT"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class NetworkSupplierPayout(Base):
+    __tablename__ = "network_supplier_payouts"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_network_supplier_payouts_idempotency_key"),
+        UniqueConstraint("provider_payout_id", name="uq_network_supplier_payouts_provider_payout_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    payment_intent_id: Mapped[str] = mapped_column(ForeignKey("network_payment_intents.id", ondelete="RESTRICT"), nullable=False, index=True)
+    assessment_id: Mapped[str] = mapped_column(ForeignKey("network_commission_assessments.id", ondelete="RESTRICT"), nullable=False, index=True)
+    supplier_business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    provider_payout_id: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    beneficiary_reference: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="held", index=True)
+    initiated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class NetworkRefund(Base):
+    __tablename__ = "network_refunds"
+    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_network_refunds_idempotency_key"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    payment_intent_id: Mapped[str] = mapped_column(ForeignKey("network_payment_intents.id", ondelete="RESTRICT"), nullable=False, index=True)
+    provider_refund_id: Mapped[str | None] = mapped_column(String(180), nullable=True, unique=True)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="requested", index=True)
+    requested_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
