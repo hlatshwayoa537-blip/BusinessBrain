@@ -881,6 +881,7 @@ class NetworkListing(Base):
 
 class NetworkRequest(Base):
     __tablename__ = "network_requests"
+    __table_args__ = (UniqueConstraint("reference", name="uq_network_requests_reference"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     listing_id: Mapped[str] = mapped_column(ForeignKey("network_listings.id", ondelete="RESTRICT"), nullable=False, index=True)
     buyer_business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
