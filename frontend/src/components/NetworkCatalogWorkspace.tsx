@@ -13,7 +13,7 @@ type Listing = {
   id: string; listing_type: "product" | "service"; title: string; description: string;
   category: string; currency: string; pricing_model: string; unit_label?: string | null;
   unit_price?: string | null; minimum_quantity?: string | null; availability_status: string;
-  service_area?: string | null; lead_time?: string | null; status: string; business_name?: string | null;
+  service_area?: string | null; lead_time?: string | null; status: string; moderation_note?: string | null; business_name?: string | null;
 };
 const blankProfile = {supplier_type:"both",legal_name:"",registration_number:"",tax_number:"",contact_name:"",contact_email:"",contact_phone:"",service_regions:"KwaZulu-Natal"};
 const blankListing = {listing_type:"product",title:"",description:"",category:"",industry_tags:"",currency:"ZAR",pricing_model:"per_unit",unit_label:"unit",unit_price:"",minimum_quantity:"1",availability_status:"available",service_area:"",lead_time:""};
@@ -71,7 +71,7 @@ export default function NetworkCatalogWorkspace({session}:{session:Session}) {
     event.preventDefault();setBusy(true);setError("");setMessage("");
     try {
       const body={...draft,industry_tags:draft.industry_tags.split(",").map(x=>x.trim()).filter(Boolean),unit_price:draft.pricing_model==="quote_required"?null:draft.unit_price,minimum_quantity:draft.listing_type==="product"?draft.minimum_quantity:null,service_area:draft.listing_type==="service"?draft.service_area:null};
-      const row=await request("/network/listings","POST",body) as Listing;
+      await request("/network/listings","POST",body);
       setMessage("Listing saved as a draft. Submit it for moderation when ready.");
       setDraft(blankListing);await refresh();
     } catch(e){setError(e instanceof Error?e.message:"Listing could not be created.");}
