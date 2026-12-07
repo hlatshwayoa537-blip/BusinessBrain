@@ -827,6 +827,75 @@ class PlatformBillingAuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
+
+class NetworkCommissionRule(Base):
+    __tablename__ = "network_commission_rules"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    listing_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    category: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    rate_bps: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ZAR")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    effective_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class NetworkCommissionAssessment(Base):
+    __tablename__ = "network_commission_assessments"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_network_commission_assessments_order"),
+        UniqueConstraint("booking_id", name="uq_network_commission_assessments_booking"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    order_id: Mapped[str | None] = mapped_column(ForeignKey("network_orders.id", ondelete="RESTRICT"), nullable=True)
+    booking_id: Mapped[str | None] = mapped_column(ForeignKey("network_bookings.id", ondelete="RESTRICT"), nullable=True)
+    commission_rule_id: Mapped[str | None] = mapped_column(ForeignKey("network_commission_rules.id", ondelete="RESTRICT"), nullable=True)
+    buyer_business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    supplier_business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    gross_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    commission_rate_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    commission_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    supplier_net_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="awaiting_payment_integration", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class NetworkDispute(Base):
+    __tablename__ = "network_disputes"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_network_disputes_order"),
+        UniqueConstraint("booking_id", name="uq_network_disputes_booking"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    order_id: Mapped[str | None] = mapped_column(ForeignKey("network_orders.id", ondelete="RESTRICT"), nullable=True)
+    booking_id: Mapped[str | None] = mapped_column(ForeignKey("network_bookings.id", ondelete="RESTRICT"), nullable=True)
+    buyer_business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    supplier_business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False, index=True)
+    raised_by_business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False)
+    reason: Mapped[str] = mapped_column(String(40), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open", index=True)
+    resolution: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolved_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class NetworkDisputeMessage(Base):
+    __tablename__ = "network_dispute_messages"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    dispute_id: Mapped[str] = mapped_column(ForeignKey("network_disputes.id", ondelete="CASCADE"), nullable=False, index=True)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="RESTRICT"), nullable=False)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
 class NetworkSupplierProfile(Base):
     __tablename__ = "network_supplier_profiles"
     __table_args__ = (UniqueConstraint("business_id", name="uq_network_supplier_profiles_business"),)
