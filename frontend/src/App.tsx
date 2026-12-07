@@ -1,4 +1,5 @@
 import NetworkCatalogWorkspace from "./components/NetworkCatalogWorkspace";
+import NetworkTransactionsWorkspace from "./components/NetworkTransactionsWorkspace";
 import CashControlWorkspace from "./components/CashControlWorkspace";
 import ReceivablesWorkspace from "./components/ReceivablesWorkspace";
 import { useEffect, useState } from "react";
@@ -2219,6 +2220,7 @@ export default function App() {
         </article>)}</div>
       </section>
       <NetworkCatalogWorkspace session={session}/>
+      <NetworkTransactionsWorkspace session={session}/>
       {inviteTarget && <section className="network-panel invite-panel">
         <div className="profile-centre-heading"><div><div className="eyebrow">PRIVATE INVITATION</div><h2>Invite {inviteTarget.name}</h2><p>Create a password for the private conversation. Share it separately with your contact, not in this invitation.</p></div><button className="network-close" type="button" onClick={()=>setInviteTarget(null)}>Cancel</button></div>
         <form className="network-invite-form" onSubmit={sendBusinessInvitation}>
