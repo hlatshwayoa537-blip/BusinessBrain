@@ -154,7 +154,7 @@ def save_supplier_profile(payload: SupplierProfileInput, db: Session = Depends(g
     values["contact_email"] = values["contact_email"].strip().lower()
     values["contact_phone"] = values["contact_phone"].strip()
     values["service_regions_json"] = json.dumps(values.pop("service_regions"), ensure_ascii=False)
-    if row and row.verification_status == "verified":
+    if row and row.verification_status in {"verified", "pending_review", "rejected"}:
         row.verification_status = "not_submitted"
         row.reviewed_at = None
         row.reviewed_by_user_id = None
@@ -234,7 +234,6 @@ def search_network_listings(
     ).where(
         NetworkListing.status == "published",
         NetworkSupplierProfile.verification_status == "verified",
-        Business.directory_listed.is_(True),
     )
     if q:
         term = f"%{q.strip()}%"
@@ -349,6 +348,10 @@ def decide_listing(listing_id: str, payload: ModerationDecision, db: Session = D
         raise HTTPException(status_code=404, detail="Listing not found.")
     if row.status != "pending_review":
         raise HTTPException(status_code=409, detail="Only pending listings can be moderated.")
+    if payload.decision == "approve":
+        profile = db.scalar(select(NetworkSupplierProfile).where(NetworkSupplierProfile.business_id == row.business_id))
+        if not profile or profile.verification_status != "verified":
+            raise HTTPException(status_code=409, detail="The supplier must remain verified before a listing can be published.")
     row.status = "published" if payload.decision == "approve" else "rejected"
     row.moderation_note = payload.note.strip() if payload.note else None
     row.reviewed_by_user_id = user.id
