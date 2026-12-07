@@ -77,7 +77,7 @@ export default function NetworkTransactionsWorkspace({session}:{session:Session}
   async function decideQuote(q:Quote,decision:"accept"|"decline") {
     setBusy(true);setError("");setMessage("");
     try {
-      const result=await requestApi("/network/quotes/"+q.id+"/decision","POST",{decision});
+      await requestApi("/network/quotes/"+q.id+"/decision","POST",{decision});
       setMessage(decision==="accept"?"Quotation accepted. The order or service booking has been created.":"Quotation declined.");
       setQuotes(v=>({...v,[q.request_id]:(v[q.request_id]||[]).map(x=>x.id===q.id?{...x,status:decision==="accept"?"accepted":"declined"}:x)}));
       await refresh();
