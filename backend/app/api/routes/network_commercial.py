@@ -22,6 +22,9 @@ REASONS = {"quality", "quantity", "damaged_goods", "late_delivery", "non_deliver
 def now():
     return datetime.now(timezone.utc)
 
+def aware(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
 def workspace(user: User, db: Session) -> Membership:
     membership = get_business_membership(user, db)
     if not membership or membership.role not in MANAGERS:
@@ -68,18 +71,22 @@ def create_assessment(db: Session, transaction_type: str, transaction):
     exact = next((r for r in applicable if listing and r.category and r.category.casefold() == listing.category.casefold()), None)
     rule = exact or next((r for r in applicable if r.category is None), None)
     gross = Decimal(transaction.total_amount).quantize(Decimal("0.01"))
+    open_dispute = db.scalar(select(NetworkDispute).where(
+        NetworkDispute.order_id == transaction.id if transaction_type == "product" else NetworkDispute.booking_id == transaction.id,
+        NetworkDispute.status.in_(["open", "under_review"]),
+    ))
     if rule:
         commission = (gross * Decimal(rule.rate_bps) / Decimal(10000)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         supplier_net = gross - commission
         rate_bps = rule.rate_bps
         rule_id = rule.id
-        assessment_status = "awaiting_payment_integration"
+        assessment_status = "disputed" if open_dispute else "awaiting_payment_integration"
     else:
         commission = None
         supplier_net = None
         rate_bps = None
         rule_id = None
-        assessment_status = "rate_not_configured"
+        assessment_status = "disputed" if open_dispute else "rate_not_configured"
     assessment = NetworkCommissionAssessment(
         order_id=transaction.id if transaction_type == "product" else None,
         booking_id=transaction.id if transaction_type == "service" else None,
@@ -177,9 +184,10 @@ def list_commission_rules(db:Session=Depends(get_db),user:User=Depends(get_curre
 @router.post("/admin/commission-rules",status_code=status.HTTP_201_CREATED)
 def create_commission_rule(payload:CommissionRuleCreate,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
     finance_admin(user)
-    start=payload.effective_from or now()
-    if payload.effective_until and payload.effective_until<=start: raise HTTPException(status_code=422,detail="The rule end must be later than its start.")
-    row=NetworkCommissionRule(listing_type=payload.listing_type,category=payload.category,rate_bps=payload.rate_bps,currency=payload.currency,active=True,effective_from=start,effective_until=payload.effective_until,created_by_user_id=user.id,created_at=now())
+    start=aware(payload.effective_from) if payload.effective_from else now()
+    end=aware(payload.effective_until) if payload.effective_until else None
+    if end and end<=start: raise HTTPException(status_code=422,detail="The rule end must be later than its start.")
+    row=NetworkCommissionRule(listing_type=payload.listing_type,category=payload.category,rate_bps=payload.rate_bps,currency=payload.currency,active=True,effective_from=start,effective_until=end,created_by_user_id=user.id,created_at=now())
     db.add(row);db.commit();db.refresh(row)
     return _rule_payload(row)
 
