@@ -114,3 +114,63 @@ An open dispute flags any existing commission assessment as `disputed`. Resolvin
 No payment provider has been selected or integrated for VEXION Network. The next implementation must be based on a provider that has explicitly approved the marketplace business model and supports the required merchant onboarding, buyer checkout, payment confirmation, refunds, supplier split/payout settlement, reconciliation and webhook security. Provider callbacks must be signature-verified and idempotent; payment state must not be set from a buyer-uploaded screenshot or a browser redirect.
 
 Before live payment activation, obtain the provider's written approval for marketplace/split settlement, define who is merchant of record, document KYC/KYB and payout requirements, confirm refund/chargeback responsibilities, and complete legal/accounting review of commission invoicing and tax treatment. Keep checkout and payouts disabled until those conditions and end-to-end sandbox tests pass.
+
+
+## Stitch marketplace payment preparation (disabled by default)
+
+The payment architecture is prepared for Stitch, but no live payment flow is enabled and no provider credentials are present in this repository.
+
+### Why Stitch is the preferred provider to evaluate
+
+Stitch publicly documents marketplace collections, vendor/supplier payouts, Pay By Bank hosted checkout, refunds, disbursements, multi-merchant configuration and signed webhook notifications. Its Pay By Bank API supports an optional `externalMerchantId` for a supplier merchant that Stitch has already provisioned against the VEXION client. Stitch states that this merchant identifier is agreed during onboarding and that payment settlement is directed to the beneficiary configured for that merchant. It does not mean VEXION can create merchant IDs itself.
+
+Official references:
+- Marketplace collections and vendor payouts: https://stitch.money/e-hailing-and-marketplaces
+- Pay By Bank integration and multi-merchant routing: https://docs.stitch.money/payment-products/payins/paybybank/integration-process
+- OAuth client credentials and API scopes: https://docs.stitch.money/authentication/client-tokens
+- Svix signed webhooks: https://docs.stitch.money/webhooks/using_webhooks
+- Disbursements and float requirement: https://docs.stitch.money/payment-products/payouts/disbursements
+- Refunds: https://docs.stitch.money/payment-products/payins/paybybank/refunds
+
+### Implementation added in this branch
+
+- Database models and migration `0039_network_stitch_payments` for supplier merchant mappings, payment intents, provider events, immutable double-entry ledger postings, supplier payout records and refund records.
+- Supplier merchant mapping stores only Stitch-issued identifiers and onboarding state. VEXION does not store supplier bank account numbers or payout credentials.
+- Stitch GraphQL helper uses OAuth 2.0 client credentials, the documented GraphQL endpoint, hosted payment request creation and optional pre-provisioned `externalMerchantId`.
+- Svix webhook signature verification uses the raw request body, `svix-id`, `svix-timestamp`, `svix-signature`, HMAC-SHA256 and timestamp tolerance. Repeated event IDs are constrained by the payment-event table.
+- Environment template includes disabled-by-default approval switches and private secret placeholders.
+- Unit tests cover approval fail-closed behaviour and Svix signature verification.
+
+### Mandatory provider decision before checkout/payout activation
+
+Stitch's published documentation confirms that an `externalMerchantId` routes a payment to a pre-provisioned supplier merchant beneficiary. The documentation also describes disbursements as requiring a float account. It does not, by itself, establish that VEXION is approved to hold buyer funds, split every transaction between platform and supplier, or deduct VEXION's commission at checkout.
+
+Before enabling any payment endpoint, obtain Stitch's written answer to these points:
+1. Will Stitch onboard VEXION as a multi-supplier marketplace/aggregator and provision each supplier as a sub-merchant?
+2. Can Stitch split one buyer payment automatically between the supplier and VEXION's commission, or must the supplier receive the gross payment and settle VEXION's commission separately?
+3. If VEXION collects gross funds and pays suppliers net, is this flow approved for VEXION, what float/settlement account is required, and what merchant-of-record and regulatory responsibilities apply?
+4. What supplier KYC/KYB evidence, onboarding steps, reserves, chargeback liability and payout restrictions apply?
+5. Which payment methods are enabled for this client, what are the transaction/refund/payout fees, and what are the sandbox/live activation criteria?
+
+The two configuration gates `STITCH_MARKETPLACE_ENABLED` and `STITCH_MARKETPLACE_APPROVED` must both remain `false` until this is confirmed. `STITCH_SETTLEMENT_MODEL` must not be selected by assumption. No API checkout, payment confirmation, commission collection or supplier payout may be activated while these conditions are unresolved.
+
+### Payment state and accounting safety
+
+- Browser redirect query parameters are never treated as proof of payment. A payment can be marked paid only after a valid signed Stitch webhook has been verified and matched to the persisted payment intent, reference, currency and exact amount.
+- Webhook events are persisted with provider event ID and processing status; duplicate events must not create duplicate ledger postings.
+- Ledger entries are append-only. Corrections/refunds/reversals create new compensating entries rather than editing posted history.
+- Supplier payouts use stable idempotency keys/nonces. Stitch documents nonce-based payout deduplication; completed payouts can rarely be reversed, so payout state must include reversals.
+- Refunds and chargebacks must be recorded separately from supplier payouts and dispute case outcomes.
+- Commission assessment values remain provisional until the approved settlement model is confirmed. A percentage calculation is not proof of commission collected or payable.
+- No customer-facing payment controls, production provider credentials, live webhook subscription or payout action are enabled by this milestone.
+
+### Release gates
+
+1. Written Stitch approval and settlement model.
+2. Sandbox client and required scopes: `client_paymentrequest`, `client_webhook_manage`, `client_refund`, and `client_disbursement` only where approved/needed.
+3. Supplier onboarding/KYB and merchant provisioning workflow.
+4. Exact payment method configuration and allowlisted HTTPS redirect/webhook domains.
+5. Signed webhook subscription, duplicate/replay tests, amount/currency/reference matching and reconciliation.
+6. Balanced ledger tests, partial/full refund tests, payout retry/reversal tests and dispute holds.
+7. Legal/accounting review, privacy notices and customer/supplier terms.
+8. Explicit production approval and staged release.
