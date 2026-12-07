@@ -50,3 +50,36 @@ Alembic migration `0036_network_supplier_catalog` creates `network_supplier_prof
 - Production deployment or production database migration.
 
 These are later milestones and must be tested before commercial launch.
+
+
+## RFQ, quotation and transaction lifecycle
+
+All transaction routes require an authenticated business owner, admin or manager. Requests are addressed to a specific published listing and its currently verified supplier.
+
+- `POST /api/v1/network/requests` — buyer creates a request for a product or service listing.
+- `GET /api/v1/network/requests/mine` — buyer's requests.
+- `GET /api/v1/network/requests/inbox` — supplier's incoming requests.
+- `POST /api/v1/network/requests/{request_id}/cancel` — buyer cancels an open request.
+- `POST /api/v1/network/requests/{request_id}/quotes` — supplier sends a quotation.
+- `GET /api/v1/network/requests/{request_id}/quotes` — either party views quotations for that request.
+- `POST /api/v1/network/quotes/{quote_id}/decision` — buyer accepts or declines a quotation.
+- `GET /api/v1/network/orders/mine` — product orders for either party.
+- `POST /api/v1/network/orders/{order_id}/dispatch` — supplier records dispatch and tracking reference.
+- `POST /api/v1/network/orders/{order_id}/confirm-delivery` — buyer records delivery.
+- `POST /api/v1/network/orders/{order_id}/accept` — buyer accepts the delivered goods and completes the order.
+- `GET /api/v1/network/bookings/mine` — service bookings for either party.
+- `POST /api/v1/network/bookings/{booking_id}/confirm` — supplier confirms the appointment.
+- `POST /api/v1/network/bookings/{booking_id}/complete` — supplier records service completion.
+- `POST /api/v1/network/bookings/{booking_id}/accept` — buyer accepts the completed service.
+
+Product request lifecycle: open request → supplier quotation → buyer accepts → order placed → supplier dispatches → buyer confirms delivery → buyer accepts → completed.
+
+Service request lifecycle: open request → supplier quotation with a proposed appointment → buyer accepts → booking awaits supplier confirmation → appointment confirmed → supplier marks work complete → buyer accepts → completed.
+
+The accepted quote is locked to the request, and accepting one quote closes the request and declines its other outstanding quotes. The requested quantity must match the supplier quote quantity. Product orders and service bookings are separate transaction records with unique quote references.
+
+## Commercial and operational limits of this milestone
+
+This is a transaction workflow and fulfilment record, not yet a payment marketplace. No buyer funds are collected or held, no supplier payout is initiated, and no commission is invoiced or settled by these routes. A completed order or booking is based on the parties' recorded confirmations; VEXION does not independently verify physical delivery or service quality.
+
+The next commercial milestone must add a payment-provider-approved checkout/settlement design, a commission ledger with auditable rates and refunds, dispute handling, supplier payout reconciliation, and transaction terms. Do not represent the current status workflow as proof that money has changed hands.
