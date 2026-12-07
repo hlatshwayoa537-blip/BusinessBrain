@@ -83,3 +83,34 @@ The accepted quote is locked to the request, and accepting one quote closes the 
 This is a transaction workflow and fulfilment record, not yet a payment marketplace. No buyer funds are collected or held, no supplier payout is initiated, and no commission is invoiced or settled by these routes. A completed order or booking is based on the parties' recorded confirmations; VEXION does not independently verify physical delivery or service quality.
 
 The next commercial milestone must add a payment-provider-approved checkout/settlement design, a commission ledger with auditable rates and refunds, dispute handling, supplier payout reconciliation, and transaction terms. Do not represent the current status workflow as proof that money has changed hands.
+
+
+## Commission and dispute controls (development milestone)
+
+Commission rules are configured by an authorised finance administrator. A rule applies to product or service transactions, an optional exact listing category, and a currency. Rates are stored as basis points (100 bps = 1%). A category-specific rule takes precedence over the category-wide rule. Rates are snapshotted onto a commission assessment when the buyer accepts fulfilment.
+
+- `POST /api/v1/network/admin/commission-rules` — create an effective-dated commission rule.
+- `GET /api/v1/network/admin/commission-rules` — list rules.
+- `POST /api/v1/network/admin/commission-rules/{rule_id}/deactivate` — deactivate a rule without deleting its history.
+- `GET /api/v1/network/finance/assessments/mine` — buyer/supplier assessment visibility.
+- `GET /api/v1/network/admin/finance/assessments` — finance administrator assessment queue.
+
+Configure `NETWORK_FINANCE_ADMIN_USER_IDS` in the API environment with a comma-separated allowlist of immutable user IDs. Do not use email addresses as admin identity. No default rate is assumed: if a matching rate is absent, the assessment is marked `rate_not_configured` and no commission or supplier-net amount is fabricated.
+
+An assessment is a calculation record only. It is not a captured payment, payable supplier balance, commission receivable, settlement, tax invoice or proof that money changed hands. Its state remains `awaiting_payment_integration` until a future payment and ledger milestone is implemented.
+
+## Dispute workflow
+
+- `POST /api/v1/network/disputes` — either party opens one dispute per product order or service booking.
+- `GET /api/v1/network/disputes/mine` — view disputes involving the authenticated business.
+- `POST /api/v1/network/disputes/{dispute_id}/messages` — buyer and supplier exchange case messages.
+- `GET /api/v1/network/admin/disputes` — finance-admin case queue.
+- `POST /api/v1/network/admin/disputes/{dispute_id}/resolve` — record an administrator's written resolution.
+
+An open dispute flags any existing commission assessment as `disputed`. Resolving a dispute restores its assessment to the appropriate pre-payment state. Resolution is a case-management record only: no refund, chargeback, payout, payment reversal or supplier deduction is executed. Evidence file upload and independent delivery verification are not included in this milestone.
+
+## Payment and settlement gate (not enabled)
+
+No payment provider has been selected or integrated for VEXION Network. The next implementation must be based on a provider that has explicitly approved the marketplace business model and supports the required merchant onboarding, buyer checkout, payment confirmation, refunds, supplier split/payout settlement, reconciliation and webhook security. Provider callbacks must be signature-verified and idempotent; payment state must not be set from a buyer-uploaded screenshot or a browser redirect.
+
+Before live payment activation, obtain the provider's written approval for marketplace/split settlement, define who is merchant of record, document KYC/KYB and payout requirements, confirm refund/chargeback responsibilities, and complete legal/accounting review of commission invoicing and tax treatment. Keep checkout and payouts disabled until those conditions and end-to-end sandbox tests pass.
