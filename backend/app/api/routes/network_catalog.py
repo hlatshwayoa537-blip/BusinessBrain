@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -36,7 +36,7 @@ def reviewer_required(user: User) -> None:
 def supplier_payload(row: NetworkSupplierProfile) -> dict:
     return {
         "id": row.id, "business_id": row.business_id, "supplier_type": row.supplier_type,
-        "legal_name": row.legal_name, "registration_number": row.registration_number,
+        "legal_name": row.legal_name, "registration_number": row.registration_number, "tax_number": row.tax_number,
         "contact_name": row.contact_name, "contact_email": row.contact_email,
         "contact_phone": row.contact_phone, "service_regions": json.loads(row.service_regions_json or "[]"),
         "verification_status": row.verification_status, "verification_note": row.verification_note,
@@ -68,7 +68,7 @@ class SupplierProfileInput(BaseModel):
     registration_number: str | None = Field(default=None, max_length=100)
     tax_number: str | None = Field(default=None, max_length=100)
     contact_name: str = Field(min_length=2, max_length=160)
-    contact_email: str = Field(min_length=5, max_length=320)
+    contact_email: EmailStr
     contact_phone: str = Field(min_length=7, max_length=40)
     service_regions: list[str] = Field(default_factory=list, max_length=30)
 
@@ -155,10 +155,17 @@ def save_supplier_profile(payload: SupplierProfileInput, db: Session = Depends(g
     values["contact_phone"] = values["contact_phone"].strip()
     values["service_regions_json"] = json.dumps(values.pop("service_regions"), ensure_ascii=False)
     if row and row.verification_status in {"verified", "pending_review", "rejected"}:
+        prior_status = row.verification_status
         row.verification_status = "not_submitted"
         row.reviewed_at = None
         row.reviewed_by_user_id = None
         row.verification_note = "Supplier details changed; resubmission is required."
+        if prior_status == "verified":
+            affected = db.scalars(select(NetworkListing).where(NetworkListing.business_id == membership.business_id, NetworkListing.status.in_({"published", "pending_review"}))).all()
+            for listing in affected:
+                listing.status = "paused" if listing.status == "published" else "draft"
+                listing.moderation_note = "Supplier profile changed; listing review is required again."
+                listing.updated_at = datetime.now(timezone.utc)
     if row:
         for key, value in values.items():
             setattr(row, key, value)
@@ -291,8 +298,23 @@ def update_network_listing(listing_id: str, payload: ListingUpdate, db: Session 
     if row.status not in {"draft", "rejected", "paused"}:
         raise HTTPException(status_code=409, detail="Only draft, rejected or paused listings can be edited.")
     changes = payload.model_dump(exclude_unset=True)
-    if "industry_tags" in changes and changes["industry_tags"] is not None:
-        changes["industry_tags_json"] = json.dumps(list(dict.fromkeys(tag.strip() for tag in changes.pop("industry_tags") if tag.strip())), ensure_ascii=False)
+    tags = changes.pop("industry_tags", None)
+    if tags is not None:
+        cleaned_tags = list(dict.fromkeys(tag.strip() for tag in tags if tag.strip()))
+        if any(len(tag) > 80 for tag in cleaned_tags):
+            raise HTTPException(status_code=422, detail="Industry tags must be 80 characters or fewer.")
+        changes["industry_tags_json"] = json.dumps(cleaned_tags, ensure_ascii=False)
+    final_pricing_model = changes.get("pricing_model", row.pricing_model)
+    final_unit_price = changes.get("unit_price", row.unit_price)
+    if row.listing_type == "product" and final_pricing_model not in {"fixed", "per_unit", "quote_required"}:
+        raise HTTPException(status_code=422, detail="Products must use fixed, per-unit or quote-required pricing.")
+    if final_pricing_model == "quote_required":
+        if final_unit_price is not None and "unit_price" not in changes:
+            changes["unit_price"] = None
+        elif final_unit_price is not None:
+            raise HTTPException(status_code=422, detail="Do not set a unit price when pricing requires a quotation.")
+    elif final_unit_price is None:
+        raise HTTPException(status_code=422, detail="Enter a price or select quote-required pricing.")
     for key in ("title", "description", "category"):
         if key in changes and changes[key] is not None:
             changes[key] = changes[key].strip()
