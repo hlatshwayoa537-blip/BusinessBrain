@@ -147,3 +147,94 @@ def test_request_and_quote_permissions_and_minimum_quantity(client, monkeypatch)
         "description": "Attempt to request a quote from our own listing.",
     })
     assert own_listing.status_code == 409
+
+
+def test_commission_assessment_and_dispute_lifecycle(client, monkeypatch):
+    supplier, supplier_headers = register_network_user(client, "network-commercial-supplier@example.co.za", "Commercial Supplier")
+    buyer, buyer_headers = register_network_user(client, "network-commercial-buyer@example.co.za", "Commercial Buyer")
+    listing = verified_listing(client, monkeypatch, supplier, supplier_headers, "product")
+
+    # Test-only 2% rule: production commission rates must be set by an authorised administrator.
+    monkeypatch.setenv("NETWORK_FINANCE_ADMIN_USER_IDS", buyer["user"]["id"])
+    rule = client.post("/api/v1/network/admin/commission-rules", headers=buyer_headers, json={
+        "listing_type": "product", "category": "General business",
+        "rate_bps": 200, "currency": "ZAR",
+    })
+    assert rule.status_code == 201, rule.text
+
+    request = client.post("/api/v1/network/requests", headers=buyer_headers, json={
+        "listing_id": listing["id"], "quantity": "4",
+        "description": "Please quote for four units with delivery to the business premises.",
+        "fulfilment_location": "Bergville, KwaZulu-Natal",
+    })
+    assert request.status_code == 201, request.text
+    quote = client.post("/api/v1/network/requests/" + request.json()["id"] + "/quotes", headers=supplier_headers, json={
+        "unit_price": "250.00",
+        "valid_until": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat(),
+    })
+    assert quote.status_code == 201, quote.text
+    accepted = client.post("/api/v1/network/quotes/" + quote.json()["id"] + "/decision", headers=buyer_headers, json={"decision": "accept"})
+    assert accepted.status_code == 200, accepted.text
+    order = accepted.json()["transaction"]
+    client.post("/api/v1/network/orders/" + order["id"] + "/dispatch", headers=supplier_headers, json={"dispatch_reference": "COMM-TRACK-01"})
+    client.post("/api/v1/network/orders/" + order["id"] + "/confirm-delivery", headers=buyer_headers)
+    completed = client.post("/api/v1/network/orders/" + order["id"] + "/accept", headers=buyer_headers)
+    assert completed.status_code == 200, completed.text
+
+    assessments = client.get("/api/v1/network/finance/assessments/mine", headers=buyer_headers)
+    assert assessments.status_code == 200
+    assessment = next(a for a in assessments.json() if a["order_id"] == order["id"])
+    assert assessment["gross_amount"] == "1000.00"
+    assert assessment["commission_rate_bps"] == 200
+    assert assessment["commission_amount"] == "20.00"
+    assert assessment["supplier_net_amount"] == "980.00"
+    assert assessment["status"] == "awaiting_payment_integration"
+
+    dispute = client.post("/api/v1/network/disputes", headers=buyer_headers, json={
+        "transaction_type": "product", "transaction_id": order["id"],
+        "reason": "damaged_goods",
+        "description": "The delivered goods appear damaged and require a documented review.",
+    })
+    assert dispute.status_code == 201, dispute.text
+    assert dispute.json()["status"] == "open"
+
+    reply = client.post("/api/v1/network/disputes/" + dispute.json()["id"] + "/messages", headers=supplier_headers, json={
+        "message": "We acknowledge the report and will review the delivery evidence.",
+    })
+    assert reply.status_code == 201, reply.text
+    admin_queue = client.get("/api/v1/network/admin/disputes?status=under_review", headers=buyer_headers)
+    assert admin_queue.status_code == 200
+    assert any(d["id"] == dispute.json()["id"] for d in admin_queue.json())
+
+    resolved = client.post("/api/v1/network/admin/disputes/" + dispute.json()["id"] + "/resolve", headers=buyer_headers, json={
+        "resolution": "The parties agreed that the supplier will replace the damaged goods. No refund has been processed.",
+    })
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["status"] == "resolved"
+    refreshed = client.get("/api/v1/network/finance/assessments/mine", headers=buyer_headers)
+    assessment = next(a for a in refreshed.json() if a["order_id"] == order["id"])
+    assert assessment["status"] == "awaiting_payment_integration"
+
+
+def test_commission_rate_not_configured_is_not_invented(client, monkeypatch):
+    supplier, supplier_headers = register_network_user(client, "network-no-rate-supplier@example.co.za", "No Rate Supplier")
+    buyer, buyer_headers = register_network_user(client, "network-no-rate-buyer@example.co.za", "No Rate Buyer")
+    listing = verified_listing(client, monkeypatch, supplier, supplier_headers, "product")
+    request = client.post("/api/v1/network/requests", headers=buyer_headers, json={
+        "listing_id": listing["id"], "quantity": "2",
+        "description": "Please quote for two units and confirm the delivery details.",
+    })
+    assert request.status_code == 201, request.text
+    quote = client.post("/api/v1/network/requests/" + request.json()["id"] + "/quotes", headers=supplier_headers, json={
+        "unit_price": "100.00",
+        "valid_until": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat(),
+    })
+    assert quote.status_code == 201, quote.text
+    accepted = client.post("/api/v1/network/quotes/" + quote.json()["id"] + "/decision", headers=buyer_headers, json={"decision": "accept"})
+    assert accepted.status_code == 200, accepted.text
+    assessments = client.get("/api/v1/network/finance/assessments/mine", headers=buyer_headers)
+    assessment = next(a for a in assessments.json() if a["order_id"] == accepted.json()["transaction"]["id"])
+    assert assessment["status"] == "rate_not_configured"
+    assert assessment["commission_rate_bps"] is None
+    assert assessment["commission_amount"] is None
+    assert assessment["supplier_net_amount"] is None
