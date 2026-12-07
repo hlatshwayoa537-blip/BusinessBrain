@@ -824,3 +824,55 @@ class PlatformBillingAuditEvent(Base):
     event_type: Mapped[str] = mapped_column(String(40), nullable=False)
     details_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class NetworkSupplierProfile(Base):
+    __tablename__ = "network_supplier_profiles"
+    __table_args__ = (UniqueConstraint("business_id", name="uq_network_supplier_profiles_business"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    supplier_type: Mapped[str] = mapped_column(String(24), nullable=False, default="both")
+    legal_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    registration_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    tax_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    contact_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    contact_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    contact_phone: Mapped[str] = mapped_column(String(40), nullable=False)
+    service_regions_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    verification_status: Mapped[str] = mapped_column(String(24), nullable=False, default="not_submitted", index=True)
+    verification_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class NetworkListing(Base):
+    __tablename__ = "network_listings"
+    __table_args__ = (
+        Index("ix_network_listings_public_search", "listing_type", "status", "category"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    listing_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    industry_tags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ZAR")
+    pricing_model: Mapped[str] = mapped_column(String(24), nullable=False)
+    unit_label: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    minimum_quantity: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
+    availability_status: Mapped[str] = mapped_column(String(24), nullable=False, default="available")
+    availability_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    service_area: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    lead_time: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft", index=True)
+    moderation_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    reviewed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
