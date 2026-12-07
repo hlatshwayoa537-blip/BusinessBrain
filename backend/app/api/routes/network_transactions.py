@@ -9,6 +9,7 @@ from app.api.business_context import get_business_membership
 from app.api.routes.auth import get_current_user
 from app.db import get_db
 from app.models import Business, Membership, NetworkBooking, NetworkListing, NetworkOrder, NetworkQuote, NetworkRequest, NetworkSupplierProfile, User
+from app.api.routes.network_commercial import create_assessment
 
 router = APIRouter(prefix="/network", tags=["VEXION Network transactions"])
 MANAGERS = {"owner", "admin", "manager"}
@@ -161,6 +162,8 @@ def decide_quote(quote_id:str,payload:QuoteDecision,db:Session=Depends(get_db),u
         else:
             result=NetworkBooking(request_id=r.id,quote_id=q.id,buyer_business_id=q.buyer_business_id,supplier_business_id=q.supplier_business_id,reference="VXB-"+secrets.token_hex(5).upper(),currency=q.currency,quantity=q.quantity,total_amount=q.total_amount,scheduled_start_at=q.proposed_start_at,status="pending_confirmation")
         db.add(result)
+        db.flush()
+        create_assessment(db, "product" if isinstance(result, NetworkOrder) else "service", result)
     db.commit();db.refresh(q)
     response={"quote":_quote_payload(q,db),"transaction":None}
     if result:
