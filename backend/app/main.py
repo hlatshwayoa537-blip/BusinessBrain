@@ -12,6 +12,10 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.activity import router as activity_router
 from app.api.routes.health import router as health_router
 from app.api.routes.network import router as network_router
+from app.api.routes.network_catalog import router as network_catalog_router
+from app.api.routes.network_transactions import router as network_transactions_router
+from app.api.routes.network_commercial import router as network_commercial_router
+from app.api.routes.network_operations import router as network_operations_router
 from app.api.routes.conversations import router as conversations_router
 from app.api.routes.quotations import router as quotations_router
 from app.api.routes.deal_files import router as deal_files_router
@@ -98,6 +102,10 @@ app.include_router(health_router, prefix=settings.api_v1_prefix)
 app.include_router(auth_router, prefix=settings.api_v1_prefix)
 app.include_router(activity_router, prefix=settings.api_v1_prefix)
 app.include_router(network_router, prefix=settings.api_v1_prefix)
+app.include_router(network_catalog_router, prefix=settings.api_v1_prefix)
+app.include_router(network_transactions_router, prefix=settings.api_v1_prefix)
+app.include_router(network_commercial_router, prefix=settings.api_v1_prefix)
+app.include_router(network_operations_router, prefix=settings.api_v1_prefix)
 app.include_router(conversations_router, prefix=settings.api_v1_prefix)
 app.include_router(quotations_router, prefix=settings.api_v1_prefix)
 app.include_router(deal_files_router, prefix=settings.api_v1_prefix)
